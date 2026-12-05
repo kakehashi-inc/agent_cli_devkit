@@ -64,6 +64,9 @@ export interface MCPServerInfo {
     readOnly?: boolean;
     // 定義のあるファイルの名前。複数の設定ファイルを読む agent だけが返す。
     definedIn?: string[];
+    // エントリ自身の設定（pi の "enabled": false など）で接続しないことになっている。
+    // 置き場所（有効/無効の一覧）とは別の状態で、エントリを移しても値は変わらない。
+    disabledInEntry?: boolean;
 }
 
 // 一覧の読み取りで読めなかったファイル。
@@ -81,6 +84,10 @@ export type MCPServers = {
     problems?: McpFileProblem[];
 };
 
+// MCP 管理の環境の注記。
+// 'feature-disabled': CLI 自身の設定で MCP の機能が止まっていて、設定ファイルのサーバーに接続しない。
+export type McpEnvNotice = 'feature-disabled';
+
 // MCP 管理の環境ごとの情報
 export interface McpEnvInfo {
     env: AgentEnvironment;
@@ -88,6 +95,8 @@ export interface McpEnvInfo {
     configPath: string;
     configExists: boolean;
     disabledConfigPath: string;
+    // 環境の注記。注記を出す agent だけが返す。
+    notices?: McpEnvNotice[];
 }
 
 // ============================================================

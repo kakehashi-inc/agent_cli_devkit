@@ -129,6 +129,7 @@ export default {
                 'not-utf8': 'The file is not UTF-8 text',
                 'edit-rejected': 'This form cannot be edited safely',
                 'plugins-not-array': 'plugins is not an array',
+                'mcp-servers-not-object': 'The MCP server list is not an object',
             },
         },
         // 設定ファイルの操作の失敗の文言。target はファイルのパスか項目の名前、detail は詳細（無ければ空）。

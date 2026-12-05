@@ -127,6 +127,7 @@ export default {
                 'not-utf8': 'UTF-8 のテキストではありません',
                 'edit-rejected': 'この書き方のままでは安全に編集できません',
                 'plugins-not-array': 'plugins が配列ではありません',
+                'mcp-servers-not-object': 'MCP サーバーの一覧がオブジェクトではありません',
             },
         },
         // 設定ファイルの操作の失敗の文言。target はファイルのパスか項目の名前、detail は詳細（無ければ空）。

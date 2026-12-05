@@ -6,6 +6,7 @@ import codex from './codex';
 import agy from './agy';
 import grok from './grok';
 import opencode from './opencode';
+import pi from './pi';
 
 export default {
     ...app,
@@ -14,4 +15,5 @@ export default {
     agy,
     grok,
     opencode,
+    pi,
 };

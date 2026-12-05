@@ -17,6 +17,7 @@ import { claudeApi } from './agents/claude';
 import { codexApi } from './agents/codex';
 import { grokApi } from './agents/grok';
 import { opencodeApi } from './agents/opencode';
+import { piApi } from './agents/pi';
 
 const api: IpcApi = {
     system: {
@@ -57,6 +58,7 @@ const api: IpcApi = {
     agy: agyApi,
     grok: grokApi,
     opencode: opencodeApi,
+    pi: piApi,
 };
 
 contextBridge.exposeInMainWorld('agentCliDevkit', api);

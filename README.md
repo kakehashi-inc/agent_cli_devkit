@@ -2,7 +2,7 @@
 
 ## 1. System Overview
 
-Agent CLI DevKit is an Electron desktop tool that manages the development environments of AI agent CLIs (Claude Code / Codex CLI / Antigravity CLI / Grok CLI / OpenCode 2) in a single application. It presents each CLI's tools in the fixed order Claude / Codex / Agy / Grok / OpenCode.
+Agent CLI DevKit is an Electron desktop tool that manages the development environments of AI agent CLIs (Claude Code / Codex CLI / Antigravity CLI / Grok CLI / OpenCode 2 / pi coding agent) in a single application. It presents each CLI's tools in the fixed order Claude / Codex / Agy / Grok / OpenCode / pi.
 
 ### Features
 
@@ -46,6 +46,10 @@ Agent CLI DevKit is an Electron desktop tool that manages the development enviro
 - **OpenCode Plugin Manager** — Install, uninstall, enable, and disable plugins.
 - **OpenCode Settings** — Edit settings, external commands, permissions, and instructions.
 - **OpenCode Cleanup** — Delete caches, logs, snapshots, prompt history, session history, and per-project data.
+
+**pi group (pi coding agent)**
+
+- **pi MCP Manager** — Enable, disable, and reorder pi MCP servers.
 
 Every feature works on the native OS and in WSL distributions. Cleanup that uses a CLI's database in WSL needs sqlite3 (3.33 or newer) in the distribution.
 
@@ -146,13 +150,15 @@ src/
 │   │   ├── codex/           #   Codex handlers
 │   │   ├── agy/             #   Antigravity CLI handlers
 │   │   ├── grok/            #   Grok handlers
-│   │   └── opencode/        #   OpenCode handlers
+│   │   ├── opencode/        #   OpenCode handlers
+│   │   └── pi/              #   pi handlers
 │   ├── services/            # Services
 │   │   ├── claude/          #   Claude managers
 │   │   ├── codex/           #   Codex managers
 │   │   ├── agy/             #   Antigravity CLI managers
 │   │   ├── grok/            #   Grok managers
 │   │   ├── opencode/        #   OpenCode managers
+│   │   ├── pi/              #   pi managers
 │   │   └── common/          #   Agent-agnostic shared implementations (WSL / CLI runner / cleanup / assets / profile tabs / files / JSON / TOML / SQLite / git)
 │   └── utils/               # Utilities
 ├── preload/                 # Safely bridges APIs to the renderer

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A pi group for the pi coding agent, starting with an MCP screen that enables, disables, and reorders pi's MCP servers.
+- The pi MCP screen marks servers that pi itself is set not to connect to, and warns when pi's built-in MCP support is turned off in its settings.
+
 ### Fixed
 
 - Opening or refreshing OpenCode screens no longer adds lines to OpenCode's log file.

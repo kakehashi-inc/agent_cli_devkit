@@ -2,7 +2,7 @@
 
 ## 1. システム概要
 
-Agent CLI DevKit は、AI エージェント CLI（Claude Code / Codex CLI / Antigravity CLI / Grok CLI / OpenCode 2）の開発環境を 1 つのアプリで管理する Electron 製デスクトップツールです。各CLIの機能を Claude / Codex / Agy / Grok / OpenCode の固定順で表示します。
+Agent CLI DevKit は、AI エージェント CLI（Claude Code / Codex CLI / Antigravity CLI / Grok CLI / OpenCode 2 / pi coding agent）の開発環境を 1 つのアプリで管理する Electron 製デスクトップツールです。各CLIの機能を Claude / Codex / Agy / Grok / OpenCode / pi の固定順で表示します。
 
 ### 提供機能
 
@@ -46,6 +46,10 @@ Agent CLI DevKit は、AI エージェント CLI（Claude Code / Codex CLI / Ant
 - **OpenCode プラグイン管理** — プラグインを導入、削除、有効化、無効化します。
 - **OpenCode 設定** — 設定、外部コマンド、権限、指示ファイルを編集します。
 - **OpenCode クリーンアップ** — キャッシュ、ログ、スナップショット、入力履歴、セッション履歴、プロジェクトごとのデータを削除します。
+
+**pi グループ（pi coding agent）**
+
+- **pi MCP 管理** — pi の MCP サーバーを有効化・無効化・並べ替えします。
 
 各機能は native と WSL distro の両方で使えます。WSL で CLI のデータベースを使うクリーンアップには、distro の sqlite3（3.33 以上）が必要です。
 
@@ -146,13 +150,15 @@ src/
 │   │   ├── codex/           #   Codex 系ハンドラ
 │   │   ├── agy/             #   Antigravity CLI 系ハンドラ
 │   │   ├── grok/            #   Grok 系ハンドラ
-│   │   └── opencode/        #   OpenCode 系ハンドラ
+│   │   ├── opencode/        #   OpenCode 系ハンドラ
+│   │   └── pi/              #   pi 系ハンドラ
 │   ├── services/            # 各種サービス
 │   │   ├── claude/          #   Claude 系マネージャ
 │   │   ├── codex/           #   Codex 系マネージャ
 │   │   ├── agy/             #   Antigravity CLI 系マネージャ
 │   │   ├── grok/            #   Grok 系マネージャ
 │   │   ├── opencode/        #   OpenCode 系マネージャ
+│   │   ├── pi/              #   pi 系マネージャ
 │   │   └── common/          #   agent 非依存の共通実装 (WSL / CLI 実行 / クリーンアップ / 資産 / プロファイルのタブ / ファイル / JSON / TOML / SQLite / git)
 │   └── utils/               # 各種ユーティリティ
 ├── preload/                 # renderer へ安全にAPIをブリッジ
@@ -162,7 +168,7 @@ src/
 │   ├── components/          #   共通コンポーネント (TitleBar/Dashboard/AppSettings と agent 非依存の共通画面)
 │   └── i18n/locales/        #   ロケール (ja/ en/ × app・各agent)
 ├── shared/                  # 型定義・定数
-│   └── agents/              #   agent 共通型と agent 別定数/型 (claude/ codex/ agy/ grok/ opencode/)
+│   └── agents/              #   agent 共通型と agent 別定数/型 (claude/ codex/ agy/ grok/ opencode/ pi/)
 └── public/                  # アイコン等
 ```
 

@@ -1,20 +1,24 @@
+import { formatConfigDetail } from '../../../../shared/agents/configFileFailure';
 import type {
     AgentEnvironment,
     MCPServerConfig,
     MCPServerInfo,
     MCPServers,
     McpEnvInfo,
+    McpEnvNotice,
     McpFileProblem,
     OSType,
 } from '../../../../shared/agents/types';
 import { mcpDisplayConfig } from '../../../utils/mcpDisplayConfig';
-import { commitConfigChanges, existsOrUnknown, problemOf } from '../fs/configFile';
+import { commitConfigChanges, existsOrUnknown, fileError, problemOf } from '../fs/configFile';
 import { HomeFs } from '../wsl/HomeFs';
 import { WslDetector } from '../wsl/WslDetector';
 import {
+    isJsonRecord,
     jsonServerMap,
     moveJsonEntry,
     readJsoncFile,
+    readStrictJsonFile,
     reorderJsonEntries,
     sidecarChange,
     type JsonFileState,
@@ -27,12 +31,21 @@ interface Options {
     disabledRel: string;
     rootKey: string;
     wslTest: string;
+    // 設定ファイルと sidecar ファイルの読み方。
+    // 'jsonc'（既定）: コメントと末尾カンマを許し、空白だけのファイルを空の設定として読む。
+    // 'strict': 先頭の BOM を除いた内容を JSON として読み、空（0 文字）のファイルを空の設定とする。
+    //           rootKey の値がオブジェクトでなければ、形式の正しくないファイル（invalid-file）として扱う。
+    syntax?: 'jsonc' | 'strict';
+    // エントリの中で接続の有効・無効を表すキー。値が false のエントリの一覧の行に disabledInEntry を付ける。
+    entryEnabledKey?: string;
+    // 環境ごとの注記を返す。
+    environmentNotices?: (fs: HomeFs) => Promise<McpEnvNotice[]>;
 }
 
 /**
  * JSON / JSONC のトップレベルオブジェクトにある MCP 定義を管理する共通実装。
  * 無効化はフラグの書き換えではなく、エントリごと disabled ファイルへ移す。
- * 編集は対象のエントリの文字列だけに行い、コメント、整形、他のキーを保つ。
+ * 編集は対象のエントリの文字列だけに行い、コメント、整形、他のキー、エントリの中身を保つ。
  * 読み取りと解釈に失敗したら何も書かない。一覧は読めなかったファイルを problems で返す。
  */
 export class JsonMcpManager {
@@ -63,17 +76,36 @@ export class JsonMcpManager {
 
     private async buildEnvInfo(env: AgentEnvironment, label: string): Promise<McpEnvInfo> {
         const fs = this.fsFor(env);
+        const notices = (await this.options.environmentNotices?.(fs)) ?? [];
         return {
             env,
             label,
             configPath: await fs.displayPath(this.options.configRel),
             configExists: await existsOrUnknown(fs, this.options.configRel),
             disabledConfigPath: await fs.displayPath(this.options.disabledRel),
+            ...(notices.length > 0 ? { notices } : {}),
         };
     }
 
     private infos(servers: Record<string, MCPServerConfig>, enabled: boolean): MCPServerInfo[] {
-        return Object.entries(servers).map(([name, config]) => ({ name, config: mcpDisplayConfig(config), enabled }));
+        const enabledKey = this.options.entryEnabledKey;
+        return Object.entries(servers).map(([name, config]) => ({
+            name,
+            config: mcpDisplayConfig(config),
+            enabled,
+            ...(enabledKey !== undefined && config[enabledKey] === false ? { disabledInEntry: true } : {}),
+        }));
+    }
+
+    /** 設定ファイルか sidecar ファイルを options.syntax の規則で読む。 */
+    private async readFile(fs: HomeFs, rel: string): Promise<JsonFileState> {
+        if (this.options.syntax !== 'strict') return readJsoncFile(fs, rel);
+        const state = await readStrictJsonFile(fs, rel, { allowEmpty: true });
+        const servers = state.root[this.options.rootKey];
+        if (servers !== undefined && !isJsonRecord(servers)) {
+            throw fileError('invalid-file', rel, formatConfigDetail({ code: 'mcp-servers-not-object' }));
+        }
+        return state;
     }
 
     private entryPath(name: string): string[] {
@@ -85,7 +117,7 @@ export class JsonMcpManager {
         const problems: McpFileProblem[] = [];
         const load = async (rel: string, enabled: boolean): Promise<MCPServerInfo[]> => {
             try {
-                const { root } = await readJsoncFile(fs, rel);
+                const { root } = await this.readFile(fs, rel);
                 return this.infos(jsonServerMap(root, [this.options.rootKey]), enabled);
             } catch (error) {
                 problems.push(problemOf(error, rel));
@@ -99,8 +131,8 @@ export class JsonMcpManager {
 
     private async readBoth(fs: HomeFs): Promise<{ config: JsonFileState; disabled: JsonFileState }> {
         return {
-            config: await readJsoncFile(fs, this.options.configRel),
-            disabled: await readJsoncFile(fs, this.options.disabledRel),
+            config: await this.readFile(fs, this.options.configRel),
+            disabled: await this.readFile(fs, this.options.disabledRel),
         };
     }
 
@@ -130,7 +162,7 @@ export class JsonMcpManager {
 
     private async reorder(env: AgentEnvironment, rel: string, serverNames: string[]): Promise<MCPServers> {
         const fs = this.fsFor(env);
-        const state = await readJsoncFile(fs, rel);
+        const state = await this.readFile(fs, rel);
         const next = reorderJsonEntries(state, [this.options.rootKey], serverNames);
         await commitConfigChanges(fs, [{ file: state.file, next }]);
         return this.getMCPServers(env);

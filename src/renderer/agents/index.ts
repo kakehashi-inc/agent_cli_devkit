@@ -7,5 +7,13 @@ import { claudeModule } from './claude/index';
 import { codexModule } from './codex/index';
 import { grokModule } from './grok/index';
 import { opencodeModule } from './opencode/index';
+import { piModule } from './pi/index';
 
-export const AGENT_MODULES: AgentModule[] = [claudeModule, codexModule, agyModule, grokModule, opencodeModule];
+export const AGENT_MODULES: AgentModule[] = [
+    claudeModule,
+    codexModule,
+    agyModule,
+    grokModule,
+    opencodeModule,
+    piModule,
+];

@@ -1,7 +1,7 @@
 {
   "name": "agent-cli-devkit",
   "version": "0.7.0",
-  "description": "GUI for managing Claude, Codex, Agy, Grok, and OpenCode CLI environments.",
+  "description": "GUI for managing Claude, Codex, Agy, Grok, OpenCode, and pi CLI environments.",
   "main": "dist/main/index.js",
   "engines": {
     "node": ">=22.0.0",
