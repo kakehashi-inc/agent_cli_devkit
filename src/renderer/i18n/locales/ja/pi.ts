@@ -3,6 +3,7 @@ export default {
         group: 'pi',
         mcp: 'pi MCP 管理',
         assets: 'pi Agent・Skill 管理',
+        plugins: 'pi プラグイン管理',
         settings: 'pi 設定',
     },
     noEnvironment:
@@ -11,6 +12,7 @@ export default {
         group: 'pi（コーディングエージェント）',
         mcpDesc: 'pi が使うユーザー単位の MCP サーバーを有効化/無効化/並べ替えします。',
         assetsDesc: 'pi のスキルとプロンプトテンプレート（コマンド）を管理します。',
+        pluginsDesc: 'npm・Git・ローカルの pi パッケージと、~/.pi/agent/extensions のローカルの拡張を管理します。',
         settingsDesc: 'pi の設定、外部コマンド、指示ファイルを編集します。',
     },
     mcp: {
@@ -146,6 +148,27 @@ export default {
         },
         overwriteTitle: '同名の項目を上書きしますか？',
         overwriteBody: '次の {{count}} 件は既に存在します。削除して置き換えます: {{names}}。続行しますか？',
+    },
+    plugins: {
+        title: 'pi プラグイン管理',
+        description:
+            'pi のパッケージ（settings.json の packages）とローカルの拡張（~/.pi/agent/extensions）を一覧・追加・削除し、有効と無効を切り替えます。パッケージの追加と削除は pi install / pi remove で行います（ローカルのパスのパッケージは登録だけを外し、フォルダーは残ります）。ローカルの拡張の削除はファイルやフォルダーを消します。pi の実行中のセッションには /reload で反映されます。',
+        disabledFileInvalid:
+            '無効化したパッケージの退避ファイル（~/.pi/agent/settings-disabled-packages.json）の形式が正しくないため、無効化中のパッケージを表示できません。このファイルを修正するか削除するまで、パッケージの有効化・無効化・削除と導入は行えません。',
+        filteredNote:
+            'settings.json で、このパッケージから読み込むリソースを絞り込んでいます。無効化して有効化しても指定は保たれます。',
+        sourceHelp:
+            'pi install でパッケージを導入し、settings.json の packages に追加します。npm は npm:、Git のリポジトリは git: を付けるか https:// ・ ssh:// の URL で指定し、@ でバージョンやブランチ・タグを指定できます。ローカルのフォルダーは絶対パスで指定します。',
+        sourceFormats:
+            'npm:<パッケージ名>[@<バージョン>] / git:<ホスト>/<パス>[@<ref>] / https:// ・ ssh:// の Git URL / ローカルの絶対パス',
+        notLoaded: {
+            'disabled-in-settings':
+                'settings.json の extensions の指定で読み込みを止めているため、pi は読み込みません。',
+            'root-entry':
+                '~/.pi/agent/extensions 自体に入口（package.json の pi.extensions、index.ts、index.js）があり、pi はその入口だけを読むため、読み込まれません。',
+            'no-entry': '入口（package.json の pi.extensions、index.ts、index.js）が無いため、pi は読み込みません。',
+            'file-name-case': '拡張子が小文字の .ts・.js ではないため、pi は読み込みません。',
+        },
     },
     profile: {
         tab: {
@@ -503,7 +526,7 @@ export default {
             },
             packages: {
                 label: 'パッケージ（packages）',
-                desc: 'npm・git・ローカルの pi パッケージの指定です。',
+                desc: 'npm・git・ローカルの pi パッケージの指定です。プラグイン管理画面または直接編集で変更します。',
             },
             extensions: {
                 label: '拡張（extensions）',

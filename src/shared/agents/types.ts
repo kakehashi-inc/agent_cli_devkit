@@ -491,6 +491,8 @@ export interface PluginOpResult {
     ok: boolean;
     // 失敗時の CLI エラー出力（詳細表示用）
     message?: string;
+    // message が機械コードのとき、その文言へ埋め込む値（invalid-disabled-file の file など）。
+    messageParams?: Record<string, string>;
 }
 
 // GUI 側の機能出し分け（agent ごとの constants で宣言する registry）
@@ -504,10 +506,12 @@ export interface PluginCapabilities {
     catalog: boolean;
     // マーケットプレイスの一覧・追加・削除をサポートするか。
     marketplaceManagement: boolean;
-    // 直接インストール元として npm パッケージ名を受け付けるか（OpenCode）。
+    // 直接インストール元として npm パッケージ名を受け付けるか（OpenCode・pi）。
     packageSource: boolean;
     // 直接インストール画面の説明文の i18n キー。省略時は共通の説明（@ref / #subdir 指定に対応する書式）。
     sourceHelpKey?: string;
+    // 直接インストール画面の受け付ける形式の i18n キー。省略時は packageSource などの機能から組み立てる。
+    sourceFormatsKey?: string;
 }
 
 // ============================================================

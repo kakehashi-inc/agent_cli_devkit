@@ -129,6 +129,7 @@ export default {
                 'not-utf8': 'The file is not UTF-8 text',
                 'edit-rejected': 'This form cannot be edited safely',
                 'plugins-not-array': 'plugins is not an array',
+                'packages-not-array': 'packages is not an array',
                 'mcp-servers-not-object': 'The MCP server list is not an object',
             },
         },
@@ -542,7 +543,9 @@ export default {
             'invalid-id': 'The plugin specification is invalid.',
             unsupported: 'This operation is not supported.',
             'invalid-disabled-file':
-                'The operation was stopped because the file that keeps disabled plugins (opencode-disabled-plugins.json) is malformed. Fix or delete the file, then try again.',
+                'The operation was stopped because the file that keeps disabled plugins ({{file}}) is malformed. Fix or delete the file, then try again.',
+            'invalid-package-source':
+                'This source cannot be installed. Enter it in one of the formats shown in the dialog.',
             'read-only': 'This plugin cannot be changed from this screen.',
             'in-use': 'Some files could not be removed because they are in use.',
             'move-in-use':

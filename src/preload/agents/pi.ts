@@ -1,5 +1,10 @@
 import { ipcRenderer } from 'electron';
-import { PI_ASSET_CHANNELS, PI_MCP_CHANNELS, PI_SETTINGS_CHANNELS } from '../../shared/agents/pi/constants';
+import {
+    PI_ASSET_CHANNELS,
+    PI_MCP_CHANNELS,
+    PI_PLUGIN_CHANNELS,
+    PI_SETTINGS_CHANNELS,
+} from '../../shared/agents/pi/constants';
 import type { PiIpcApi } from '../../shared/agents/pi/ipc';
 import type { AssetKind, PiEnvironment, SettingsValues } from '../../shared/agents/pi/types';
 import { profileChannels } from '../../shared/agents/profile/channels';
@@ -27,6 +32,17 @@ export const piApi: PiIpcApi = {
         uploadFile: (env, kind, path, overwrite) =>
             ipcRenderer.invoke(PI_ASSET_CHANNELS.UPLOAD_FILE, env, kind, path, overwrite),
         deleteSelected: (env, kind, rels) => ipcRenderer.invoke(PI_ASSET_CHANNELS.DELETE, env, kind, rels),
+    },
+    plugin: {
+        getEnvironments: refresh => ipcRenderer.invoke(PI_PLUGIN_CHANNELS.GET_ENVIRONMENTS, refresh),
+        list: env => ipcRenderer.invoke(PI_PLUGIN_CHANNELS.LIST, env),
+        catalog: env => ipcRenderer.invoke(PI_PLUGIN_CHANNELS.CATALOG, env),
+        install: (env, id) => ipcRenderer.invoke(PI_PLUGIN_CHANNELS.INSTALL, env, id),
+        installFromSource: (env, source) => ipcRenderer.invoke(PI_PLUGIN_CHANNELS.INSTALL_SOURCE, env, source),
+        uninstall: (env, id) => ipcRenderer.invoke(PI_PLUGIN_CHANNELS.UNINSTALL, env, id),
+        setEnabled: (env, id, enabled) => ipcRenderer.invoke(PI_PLUGIN_CHANNELS.SET_ENABLED, env, id, enabled),
+        addMarketplace: (env, source) => ipcRenderer.invoke(PI_PLUGIN_CHANNELS.ADD_MARKETPLACE, env, source),
+        removeMarketplace: (env, name) => ipcRenderer.invoke(PI_PLUGIN_CHANNELS.REMOVE_MARKETPLACE, env, name),
     },
     settings: {
         getEnvironments: refresh => ipcRenderer.invoke(PI_SETTINGS_CHANNELS.GET_ENVIRONMENTS, refresh),

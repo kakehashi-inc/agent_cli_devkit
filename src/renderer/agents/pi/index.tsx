@@ -1,7 +1,13 @@
-import { Hub as HubIcon, Settings as SettingsIcon, SmartToy as AssetIcon } from '@mui/icons-material';
+import {
+    Extension as PluginIcon,
+    Hub as HubIcon,
+    Settings as SettingsIcon,
+    SmartToy as AssetIcon,
+} from '@mui/icons-material';
 import { AssetManagerView } from '../../components/agent/AssetManagerView';
 import { McpManagerView } from '../../components/agent/McpManagerView';
 import { SettingsManagerView } from '../../components/agent/SettingsManagerView';
+import { PluginManagerView } from '../../components/plugins/PluginManagerView';
 import type { AssetKind } from '@shared/agents/types';
 import type { FmColumn } from '../../components/assets/assetColumns';
 import type { AgentModule } from '../types';
@@ -51,6 +57,22 @@ export const piModule: AgentModule = {
                     kinds={ASSET_KINDS}
                     columns={ASSET_COLUMNS}
                     profileApi={api.profile}
+                />
+            ),
+        },
+        {
+            path: '/pi/plugins',
+            titleKey: 'pi.plugins.title',
+            navKey: 'pi.nav.plugins',
+            descKey: 'pi.dashboard.pluginsDesc',
+            Icon: PluginIcon,
+            color: '#c85f8d',
+            element: (
+                <PluginManagerView
+                    titleKey='pi.plugins.title'
+                    descKey='pi.plugins.description'
+                    api={api.plugin}
+                    noEnvironmentKey='pi.noEnvironment'
                 />
             ),
         },

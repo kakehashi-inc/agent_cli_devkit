@@ -3,6 +3,7 @@ export default {
         group: 'pi',
         mcp: 'pi MCP Management',
         assets: 'pi Agent / Skill Management',
+        plugins: 'pi Plugin Manager',
         settings: 'pi Settings',
     },
     noEnvironment:
@@ -11,6 +12,7 @@ export default {
         group: 'pi (coding agent)',
         mcpDesc: 'Enable/disable/reorder the user-level MCP servers used by pi.',
         assetsDesc: 'Manage pi skills and prompt templates (commands).',
+        pluginsDesc: 'Manage npm, Git, and local pi packages, and the local extensions in ~/.pi/agent/extensions.',
         settingsDesc: 'Edit pi settings, external commands, and instruction files.',
     },
     mcp: {
@@ -147,6 +149,28 @@ export default {
         overwriteTitle: 'Overwrite items with the same name?',
         overwriteBody:
             'The following {{count}} item(s) already exist and will be deleted and replaced: {{names}}. Continue?',
+    },
+    plugins: {
+        title: 'pi Plugin Manager',
+        description:
+            'List, add, and remove pi packages (packages in settings.json) and local extensions (~/.pi/agent/extensions), and turn them on and off. Packages are added and removed with pi install / pi remove (removing a local-path package only unregisters it and leaves the folder in place). Removing a local extension deletes its file or folder. Running pi sessions pick up the changes with /reload.',
+        disabledFileInvalid:
+            'Disabled packages cannot be shown because the file that keeps them (~/.pi/agent/settings-disabled-packages.json) is malformed. Until you fix or delete this file, packages cannot be enabled, disabled, removed, or installed.',
+        filteredNote:
+            'settings.json limits which resources are loaded from this package. The limits are kept when you disable and re-enable it.',
+        sourceHelp:
+            'Installs a package with pi install and adds it to packages in settings.json. Prefix npm packages with npm: and Git repositories with git:, or give an https:// or ssh:// URL; add @ to pick a version, branch, or tag. Give local folders as absolute paths.',
+        sourceFormats:
+            'npm:<package>[@<version>] / git:<host>/<path>[@<ref>] / https:// or ssh:// Git URL / absolute local path',
+        notLoaded: {
+            'disabled-in-settings':
+                'pi does not load this because the extensions setting in settings.json turns it off.',
+            'root-entry':
+                'pi does not load this because ~/.pi/agent/extensions itself has an entry point (pi.extensions in package.json, index.ts, or index.js), and pi loads only that entry point.',
+            'no-entry':
+                'pi does not load this because it has no entry point (pi.extensions in package.json, index.ts, or index.js).',
+            'file-name-case': 'pi does not load this because its extension is not a lowercase .ts or .js.',
+        },
     },
     profile: {
         tab: {
@@ -505,7 +529,7 @@ export default {
             },
             packages: {
                 label: 'Packages (packages)',
-                desc: 'npm, git, or local pi package sources.',
+                desc: 'npm, git, or local pi package sources. Change them in the Plugin Manager or by direct edit.',
             },
             extensions: {
                 label: 'Extensions (extensions)',

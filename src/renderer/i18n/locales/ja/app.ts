@@ -127,6 +127,7 @@ export default {
                 'not-utf8': 'UTF-8 のテキストではありません',
                 'edit-rejected': 'この書き方のままでは安全に編集できません',
                 'plugins-not-array': 'plugins が配列ではありません',
+                'packages-not-array': 'packages が配列ではありません',
                 'mcp-servers-not-object': 'MCP サーバーの一覧がオブジェクトではありません',
             },
         },
@@ -540,7 +541,8 @@ export default {
             'invalid-id': 'プラグインの指定が正しくありません。',
             unsupported: 'この操作には対応していません。',
             'invalid-disabled-file':
-                '無効化したプラグインの退避ファイル（opencode-disabled-plugins.json）の形式が正しくないため、操作を中止しました。ファイルを修正するか削除してから、やり直してください。',
+                '無効化したプラグインの退避ファイル（{{file}}）の形式が正しくないため、操作を中止しました。ファイルを修正するか削除してから、やり直してください。',
+            'invalid-package-source': 'このソースは導入できません。追加画面に示した形式のどれかで指定してください。',
             'read-only': 'このプラグインはこの画面からは変更できません。',
             'in-use': '使用中のファイルがあるため、一部を削除できませんでした。',
             'move-in-use':

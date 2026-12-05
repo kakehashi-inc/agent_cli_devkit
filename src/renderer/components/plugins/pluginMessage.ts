@@ -11,6 +11,7 @@ const MESSAGE_CODES = [
     'invalid-id',
     'unsupported',
     'invalid-disabled-file',
+    'invalid-package-source',
     'read-only',
     'in-use',
     'move-in-use',
@@ -31,16 +32,18 @@ function splitsSurrogatePair(text: string, index: number): boolean {
 }
 
 /**
- * 操作結果のメッセージを表示用の文字列にする。既知の機械コードと設定ファイルの失敗は文言に置き換え、
- * それ以外（CLI の出力など）はそのまま返す。長い出力は先頭と末尾を残して中略する（サロゲートペアは分けない）。
+ * 操作結果のメッセージを表示用の文字列にする。既知の機械コードと設定ファイルの失敗は文言に置き換え
+ * （機械コードの文言には params を埋め込む）、それ以外（CLI の出力など）はそのまま返す。
+ * 長い出力は先頭と末尾を残して中略する（サロゲートペアは分けない）。
  */
 export function formatPluginMessage(
     t: (key: string, options?: Record<string, unknown>) => string,
-    message: string | null | undefined
+    message: string | null | undefined,
+    params?: Record<string, string>
 ): string {
     const text = (message ?? '').trim();
     if (MESSAGE_CODES.includes(text)) {
-        return t(`pluginManager.errorCode.${text}`);
+        return t(`pluginManager.errorCode.${text}`, params);
     }
     const failure = configFileFailureText(t, text);
     if (failure !== null) {

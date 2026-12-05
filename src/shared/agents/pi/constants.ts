@@ -1,4 +1,4 @@
-import type { SettingsFieldSpec } from '../types';
+import type { PluginCapabilities, SettingsFieldSpec } from '../types';
 
 // pi coding agent のエージェントディレクトリ。pi の既定の場所に固定し、PI_CODING_AGENT_DIR や --agent-dir で
 // 指定した別の場所は扱わない。
@@ -20,6 +20,15 @@ export const PI_MCP_SERVERS_KEY = 'mcpServers';
 export const PI_DISABLED_MCP_REL = `${PI_AGENT_DIR}/mcp-disabled.json`;
 // MCP サーバーのエントリの中で、pi 自身の接続の有効・無効を表すキー（false で接続しない）。
 export const PI_MCP_ENTRY_ENABLED_KEY = 'enabled';
+// pi のパッケージ（settings.json の packages 配列。要素はソースの文字列か { source, ... }）。
+export const PI_PACKAGES_KEY = 'packages';
+// 無効化したパッケージの要素の退避先（アプリ専用。pi は読まない）。中身は { packages: [...] } と、有効化で元の位置へ
+// 戻すための記録 { positions: { <パッケージの同一性>: <無効化した時点の packages の並び> } }。
+export const PI_DISABLED_PACKAGES_REL = `${PI_AGENT_DIR}/settings-disabled-packages.json`;
+// ローカルの拡張の配置先（エージェントディレクトリの直下の名前）。pi は直下の .ts / .js ファイルと、入口のあるフォルダーを読む。
+export const PI_EXTENSIONS_DIR = 'extensions';
+// 無効化したローカルの拡張の退避先（アプリ専用。pi は読まない）。
+export const PI_DISABLED_EXTENSIONS_DIR = 'extensions-disabled';
 // pi の組み込みの MCP の機能の拡張名。settings.json の extensions 配列でこの名前を止める指定（`-builtin:mcp`、
 // 一致する `!` のパターン）があり、`+builtin:mcp` で戻していなければ、pi は MCP の機能を読み込まない。
 export const PI_MCP_BUILTIN_EXTENSION = 'builtin:mcp';
@@ -51,6 +60,29 @@ export const PI_SETTINGS_CHANNELS = {
     WRITE: 'pi-settings:write',
     WRITE_RAW: 'pi-settings:write-raw',
 } as const;
+
+export const PI_PLUGIN_CHANNELS = {
+    GET_ENVIRONMENTS: 'pi-plugin:get-environments',
+    LIST: 'pi-plugin:list',
+    CATALOG: 'pi-plugin:catalog',
+    INSTALL: 'pi-plugin:install',
+    INSTALL_SOURCE: 'pi-plugin:install-source',
+    UNINSTALL: 'pi-plugin:uninstall',
+    SET_ENABLED: 'pi-plugin:set-enabled',
+    ADD_MARKETPLACE: 'pi-plugin:add-marketplace',
+    REMOVE_MARKETPLACE: 'pi-plugin:remove-marketplace',
+} as const;
+
+// pi にカタログとマーケットプレイスは無く、パッケージは `pi install <source>` で直接導入する。
+export const PI_PLUGIN_CAPABILITIES: PluginCapabilities = {
+    directInstall: true,
+    marketplaceRemoteUrl: false,
+    catalog: false,
+    marketplaceManagement: false,
+    packageSource: true,
+    sourceHelpKey: 'pi.plugins.sourceHelp',
+    sourceFormatsKey: 'pi.plugins.sourceFormats',
+};
 
 export const PI_ASSET_CHANNELS = {
     GET_ENVIRONMENTS: 'pi-asset:get-environments',

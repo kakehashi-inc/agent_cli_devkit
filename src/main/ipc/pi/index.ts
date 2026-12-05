@@ -4,6 +4,7 @@ import {
     PI_CLI_COMMAND,
     PI_CLI_ENVIRONMENT,
     PI_MCP_CHANNELS,
+    PI_PLUGIN_CHANNELS,
     PI_SETTINGS_CHANNELS,
 } from '../../../shared/agents/pi/constants';
 import { PI_PROFILE_SPEC } from '../../../shared/agents/pi/profileTabs';
@@ -14,6 +15,7 @@ import { ProfileManager } from '../../services/common/profile/ProfileManager';
 import { WslDetector } from '../../services/common/wsl/WslDetector';
 import { PiAssetManager } from '../../services/pi/PiAssetManager';
 import { PiMcpManager } from '../../services/pi/PiMcpManager';
+import { PiPluginManager } from '../../services/pi/PiPluginManager';
 import { PiSettingsManager } from '../../services/pi/PiSettingsManager';
 import { piPromptLoadRule } from '../../services/pi/piPromptLoadRule';
 import { registerProfileHandlers } from '../common/profileHandlers';
@@ -25,10 +27,11 @@ export function registerPiIpcHandlers(
 ): void {
     runner.setCliEnvironment(PI_CLI_COMMAND, PI_CLI_ENVIRONMENT);
 
-    // refresh が true のときは WSL distro の検出結果を破棄してから環境を列挙する
-    // （WSL への pi の導入・削除をアプリの再起動なしで反映するため）。
-    const listEnvironments = <T>(refresh: unknown, list: () => Promise<T>): Promise<T> => {
+    // refresh が true のときは WSL distro の検出結果（withCli のときは CLI の検出結果も）を破棄してから環境を列挙する
+    // （pi の導入・削除をアプリの再起動なしで反映するため）。
+    const listEnvironments = <T>(refresh: unknown, list: () => Promise<T>, withCli = false): Promise<T> => {
         if (refresh === true) {
+            if (withCli) runner.invalidate();
             detector.invalidate();
         }
         return list();
@@ -77,6 +80,27 @@ export function registerPiIpcHandlers(
     );
     ipcMain.handle(PI_ASSET_CHANNELS.DELETE, (_, env: PiEnvironment, kind: AssetKind, rels: string[]) =>
         asset.deleteSelected(env, kind, rels)
+    );
+
+    const plugin = new PiPluginManager(detector, runner);
+    ipcMain.handle(PI_PLUGIN_CHANNELS.GET_ENVIRONMENTS, (_, refresh: unknown) =>
+        listEnvironments(refresh, () => plugin.getEnvironments(), true)
+    );
+    ipcMain.handle(PI_PLUGIN_CHANNELS.LIST, (_, env: PiEnvironment) => plugin.list(env));
+    ipcMain.handle(PI_PLUGIN_CHANNELS.CATALOG, (_, env: PiEnvironment) => plugin.catalog(env));
+    ipcMain.handle(PI_PLUGIN_CHANNELS.INSTALL, (_, env: PiEnvironment, id: string) => plugin.install(env, id));
+    ipcMain.handle(PI_PLUGIN_CHANNELS.INSTALL_SOURCE, (_, env: PiEnvironment, source: string) =>
+        plugin.installFromSource(env, source)
+    );
+    ipcMain.handle(PI_PLUGIN_CHANNELS.UNINSTALL, (_, env: PiEnvironment, id: string) => plugin.uninstall(env, id));
+    ipcMain.handle(PI_PLUGIN_CHANNELS.SET_ENABLED, (_, env: PiEnvironment, id: string, enabled: boolean) =>
+        plugin.setEnabled(env, id, enabled)
+    );
+    ipcMain.handle(PI_PLUGIN_CHANNELS.ADD_MARKETPLACE, (_, env: PiEnvironment, source: string) =>
+        plugin.addMarketplace(env, source)
+    );
+    ipcMain.handle(PI_PLUGIN_CHANNELS.REMOVE_MARKETPLACE, (_, env: PiEnvironment, name: string) =>
+        plugin.removeMarketplace(env, name)
     );
 
     const settings = new PiSettingsManager(detector);
