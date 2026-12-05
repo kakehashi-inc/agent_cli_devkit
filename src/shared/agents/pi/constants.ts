@@ -3,7 +3,7 @@ import type { SettingsFieldSpec } from '../types';
 // pi coding agent のエージェントディレクトリ。pi の既定の場所に固定し、PI_CODING_AGENT_DIR や --agent-dir で
 // 指定した別の場所は扱わない。
 export const PI_AGENT_DIR = '.pi/agent';
-// pi の全体設定。設定画面で編集し、MCP の機能を止める指定（extensions の PI_MCP_FEATURE_EXCLUSION）と、
+// pi の全体設定。設定画面で編集し、MCP の機能を止める指定（extensions の PI_MCP_BUILTIN_EXTENSION への指定）と、
 // スキルとプロンプトテンプレートの読み込みを 1 件ずつ止める指定（skills・prompts の配列）の確認にも使う。
 // pi はこのファイルを厳密な JSON（先頭の BOM は除く）として読み、空のファイルを空の設定として扱う。
 export const PI_SETTINGS_REL = `${PI_AGENT_DIR}/settings.json`;
@@ -20,8 +20,9 @@ export const PI_MCP_SERVERS_KEY = 'mcpServers';
 export const PI_DISABLED_MCP_REL = `${PI_AGENT_DIR}/mcp-disabled.json`;
 // MCP サーバーのエントリの中で、pi 自身の接続の有効・無効を表すキー（false で接続しない）。
 export const PI_MCP_ENTRY_ENABLED_KEY = 'enabled';
-// settings.json の extensions 配列にこの要素があると、pi は組み込みの MCP の機能を読み込まない。
-export const PI_MCP_FEATURE_EXCLUSION = '-builtin:mcp';
+// pi の組み込みの MCP の機能の拡張名。settings.json の extensions 配列でこの名前を止める指定（`-builtin:mcp`、
+// 一致する `!` のパターン）があり、`+builtin:mcp` で戻していなければ、pi は MCP の機能を読み込まない。
+export const PI_MCP_BUILTIN_EXTENSION = 'builtin:mcp';
 
 export const PI_CLI_COMMAND = 'pi';
 // アプリが起動する pi に付ける環境変数。pi のパッケージ操作が起動する git が資格情報やホスト鍵の確認を

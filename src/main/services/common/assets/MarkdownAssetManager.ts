@@ -54,6 +54,9 @@ export interface DirectoryLayout {
     hiddenNotLoaded?: boolean;
     // 目印のファイル名とルート直下の .md を、大文字小文字まで一致するものだけ定義として扱う（一覧と ZIP の取り込み）。
     exactNameCase?: boolean;
+    // ルート直下の目印のファイルがあると、ルート全体を 1 件として読み他のものを読まない（ZIP のトップレベルの
+    // 目印のファイルを取り込まない）。
+    rootEntryClaimsRoot?: boolean;
 }
 
 export interface AssetReadRoot {
@@ -347,7 +350,8 @@ export class MarkdownAssetManager {
     /**
      * 取り込み計画を作る。ファイル型は .md の相対パスを対象にする。ディレクトリ型は目印のファイルを持つ
      * トップレベルのディレクトリを対象にし、一覧に出ないものを取り込まないよう、目印のないディレクトリは対象から外す。
-     * 直下の .md を読む種別はトップレベルの .md も対象にする。
+     * 直下の .md を読む種別はトップレベルの .md も対象にする。ただし rootEntryClaimsRoot の種別では、トップレベルの
+     * 目印のファイルを置くと種別のフォルダー全体が 1 件として読まれ他のものが読まれなくなるので、対象にしない。
      */
     private zipPlan(entries: readonly NormalizedArchiveEntry[], kind: AssetKind): ZipPlan {
         const { scan } = this.writeRoot(kind);
@@ -370,7 +374,13 @@ export class MarkdownAssetManager {
             });
         const dirs = archiveTopLevelDirs(entries);
         const rootFiles = scan.rootFiles
-            ? entries.filter(({ path, entry }) => !entry.isDirectory && !path.includes('/') && isRootMd(path))
+            ? entries.filter(
+                  ({ path, entry }) =>
+                      !entry.isDirectory &&
+                      !path.includes('/') &&
+                      isRootMd(path) &&
+                      !(scan.rootEntryClaimsRoot && isEntryFile(path))
+              )
             : [];
         return {
             targets: [...dirs.filter(hasEntry), ...rootFiles.map(({ path }) => path)],

@@ -33,7 +33,7 @@ export default {
             'pi の設定で無効（"enabled": false）です。この画面で有効にしても pi は接続しません（pi の /mcp で切り替えられます）。',
         notices: {
             'feature-disabled':
-                '~/.pi/agent/settings.json の extensions に "-builtin:mcp" があるため、pi の MCP 機能が止まっています。pi はここに表示されたサーバーに接続しません。',
+                '~/.pi/agent/settings.json の extensions が "builtin:mcp" を止めているため、pi の MCP 機能が止まっています。pi はここに表示されたサーバーに接続しません。',
         },
     },
     assets: {

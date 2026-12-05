@@ -33,7 +33,7 @@ export default {
             'Disabled in pi\'s own settings ("enabled": false). pi does not connect to it even when it is enabled here (switch it with /mcp in pi).',
         notices: {
             'feature-disabled':
-                'pi\'s MCP support is turned off because "extensions" in ~/.pi/agent/settings.json contains "-builtin:mcp". pi does not connect to the servers listed here.',
+                'pi\'s MCP support is turned off because "extensions" in ~/.pi/agent/settings.json turns off "builtin:mcp". pi does not connect to the servers listed here.',
         },
     },
     assets: {

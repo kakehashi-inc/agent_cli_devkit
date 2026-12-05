@@ -57,6 +57,7 @@ export class PiAssetManager extends MarkdownAssetManager {
                             entryFile: SKILL_ENTRY_FILE,
                             maxLevels: RECURSIVE_ASSET_MAX_DEPTH,
                             rootFiles: true,
+                            rootEntryClaimsRoot: true,
                             exactNameCase: true,
                         },
                     },
