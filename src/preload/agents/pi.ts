@@ -1,8 +1,12 @@
 import { ipcRenderer } from 'electron';
-import { PI_MCP_CHANNELS } from '../../shared/agents/pi/constants';
+import { PI_ASSET_CHANNELS, PI_MCP_CHANNELS } from '../../shared/agents/pi/constants';
 import type { PiIpcApi } from '../../shared/agents/pi/ipc';
+import type { AssetKind, PiEnvironment } from '../../shared/agents/pi/types';
+import { profileChannels } from '../../shared/agents/profile/channels';
+import { createProfileApi } from './profileApi';
 
 export const piApi: PiIpcApi = {
+    profile: createProfileApi(profileChannels('pi')),
     mcp: {
         getEnvironments: refresh => ipcRenderer.invoke(PI_MCP_CHANNELS.GET_ENVIRONMENTS, refresh),
         getMCPServers: env => ipcRenderer.invoke(PI_MCP_CHANNELS.GET_MCP_SERVERS, env),
@@ -10,5 +14,18 @@ export const piApi: PiIpcApi = {
         disableMCPServer: (env, name) => ipcRenderer.invoke(PI_MCP_CHANNELS.DISABLE, env, name),
         reorderMCPServers: (env, names) => ipcRenderer.invoke(PI_MCP_CHANNELS.REORDER, env, names),
         reorderDisabledMCPServers: (env, names) => ipcRenderer.invoke(PI_MCP_CHANNELS.REORDER_DISABLED, env, names),
+    },
+    asset: {
+        getEnvironments: refresh => ipcRenderer.invoke(PI_ASSET_CHANNELS.GET_ENVIRONMENTS, refresh),
+        list: (env: PiEnvironment, kind: AssetKind) => ipcRenderer.invoke(PI_ASSET_CHANNELS.LIST, env, kind),
+        readEntry: (env, kind, rel) => ipcRenderer.invoke(PI_ASSET_CHANNELS.READ_ENTRY, env, kind, rel),
+        revealEntry: (env, kind, rel) => ipcRenderer.invoke(PI_ASSET_CHANNELS.REVEAL_ENTRY, env, kind, rel),
+        download: (env, kind, rels) => ipcRenderer.invoke(PI_ASSET_CHANNELS.DOWNLOAD, env, kind, rels),
+        inspectUpload: (env, kind) => ipcRenderer.invoke(PI_ASSET_CHANNELS.INSPECT_UPLOAD, env, kind),
+        upload: (env, kind, path, overwrite) =>
+            ipcRenderer.invoke(PI_ASSET_CHANNELS.UPLOAD, env, kind, path, overwrite),
+        uploadFile: (env, kind, path, overwrite) =>
+            ipcRenderer.invoke(PI_ASSET_CHANNELS.UPLOAD_FILE, env, kind, path, overwrite),
+        deleteSelected: (env, kind, rels) => ipcRenderer.invoke(PI_ASSET_CHANNELS.DELETE, env, kind, rels),
     },
 };

@@ -1,8 +1,13 @@
 // pi coding agent のエージェントディレクトリ。pi の既定の場所に固定し、PI_CODING_AGENT_DIR や --agent-dir で
 // 指定した別の場所は扱わない。
 export const PI_AGENT_DIR = '.pi/agent';
-// pi の全体設定。MCP の機能を止める指定（extensions の PI_MCP_FEATURE_EXCLUSION）の確認に使う。
+// pi の全体設定。MCP の機能を止める指定（extensions の PI_MCP_FEATURE_EXCLUSION）と、スキルとプロンプトテンプレートの
+// 読み込みを 1 件ずつ止める指定（skills・prompts の配列）の確認に使う。
 export const PI_SETTINGS_REL = `${PI_AGENT_DIR}/settings.json`;
+// スキル。SKILL.md のあるフォルダーと、直下の <name>.md を 1 件として読む。
+export const PI_SKILLS_REL = `${PI_AGENT_DIR}/skills`;
+// プロンプトテンプレート（コマンド）。直下の <name>.md を /<name> として読む。
+export const PI_PROMPTS_REL = `${PI_AGENT_DIR}/prompts`;
 // ユーザー単位の MCP サーバーの定義。サーバーはルートの mcpServers に並ぶ。
 export const PI_MCP_CONFIG_REL = `${PI_AGENT_DIR}/mcp.json`;
 export const PI_MCP_SERVERS_KEY = 'mcpServers';
@@ -31,4 +36,16 @@ export const PI_MCP_CHANNELS = {
     DISABLE: 'pi-mcp:disable-mcp-server',
     REORDER: 'pi-mcp:reorder-mcp-servers',
     REORDER_DISABLED: 'pi-mcp:reorder-disabled-mcp-servers',
+} as const;
+
+export const PI_ASSET_CHANNELS = {
+    GET_ENVIRONMENTS: 'pi-asset:get-environments',
+    LIST: 'pi-asset:list',
+    READ_ENTRY: 'pi-asset:read-entry',
+    REVEAL_ENTRY: 'pi-asset:reveal-entry',
+    DOWNLOAD: 'pi-asset:download',
+    INSPECT_UPLOAD: 'pi-asset:inspect-upload',
+    UPLOAD: 'pi-asset:upload',
+    UPLOAD_FILE: 'pi-asset:upload-file',
+    DELETE: 'pi-asset:delete',
 } as const;

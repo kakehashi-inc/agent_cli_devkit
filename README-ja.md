@@ -50,6 +50,7 @@ Agent CLI DevKit は、AI エージェント CLI（Claude Code / Codex CLI / Ant
 **pi グループ（pi coding agent）**
 
 - **pi MCP 管理** — pi の MCP サーバーを有効化・無効化・並べ替えします。
+- **pi Agent・Skill 管理** — スキルとプロンプトテンプレート（コマンド）を管理し、pi が読み込まないものを確認できます。
 
 各機能は native と WSL distro の両方で使えます。WSL で CLI のデータベースを使うクリーンアップには、distro の sqlite3（3.33 以上）が必要です。
 

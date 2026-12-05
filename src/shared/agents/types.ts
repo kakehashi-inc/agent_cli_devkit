@@ -303,6 +303,23 @@ export type AssetEntryLink = 'self' | 'via';
 // - 'refused-name': 別の場所を指し得る名前で、何も操作できない。
 export type AssetEntryStatus = 'dangling-link' | 'no-entry-file' | 'link-folder' | 'link-loop' | 'refused-name';
 
+// 定義の本文を持つ行が CLI に読み込まれない理由。行の操作（参照、ダウンロード、削除）は通常の行と同じ。
+// - 'file-name-case': 目印のファイル名や拡張子の大文字小文字が、CLI が読む名前と違う。
+// - 'hidden-name': パスに '.' で始まる名前がある。
+// - 'node-modules': パスに node_modules がある。
+// - 'invalid-frontmatter': frontmatter が YAML として正しくない。
+// - 'no-description': description が無いか、空か、文字列ではない。
+// - 'disabled-in-settings': CLI の設定で読み込みを止めている。
+// - 'root-entry-file': ルート直下の目印のファイルがルート全体を 1 件にするため、ほかの行は読み込まれない。
+export type AssetNotLoadedReason =
+    | 'file-name-case'
+    | 'hidden-name'
+    | 'node-modules'
+    | 'invalid-frontmatter'
+    | 'no-description'
+    | 'disabled-in-settings'
+    | 'root-entry-file';
+
 // 一覧の 1 件（= 各エージェント / 各スキル）
 // - skills: <skill>/ ディレクトリ（メタは <skill>/SKILL.md の YAML frontmatter から読む）。agent によっては単一ファイル。
 // - agents: agents/ 配下の単一ファイル（.md / .toml など agent による）。agent によっては <name>/ ディレクトリ。
@@ -321,6 +338,9 @@ export interface AssetEntry {
     mtimeMs: number;
     link?: AssetEntryLink;
     status?: AssetEntryStatus;
+    notLoaded?: AssetNotLoadedReason;
+    // CLI が使う名前が同じ一覧の別の行と重なるときの、その名前。CLI はそのうち 1 件だけを読み込む。
+    duplicateName?: string;
     // 読み取り元の識別子。複数のルートを読む種別だけが返す。
     origin?: string;
     // 同じ名前の定義で優先される読み取り元の識別子。

@@ -50,6 +50,7 @@ Agent CLI DevKit is an Electron desktop tool that manages the development enviro
 **pi group (pi coding agent)**
 
 - **pi MCP Manager** — Enable, disable, and reorder pi MCP servers.
+- **pi Agent / Skill Manager** — Manage skills and prompt templates (commands), and see which ones pi does not load.
 
 Every feature works on the native OS and in WSL distributions. Cleanup that uses a CLI's database in WSL needs sqlite3 (3.33 or newer) in the distribution.
 

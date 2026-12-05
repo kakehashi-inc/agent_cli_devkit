@@ -4,9 +4,11 @@
  * それ以外の CLI の挙動は確認できていないので warnings にとどめ、確認のうえで保存できるようにする。
  * 結果はコードだけを返し、入力の本文を含めない。コードの引数はキーの名前や要素の位置だけにする。
  */
-import { parseFrontmatter } from '../../../utils/frontmatter';
+import { parseFrontmatter, parseYamlScalars } from '../../../utils/frontmatter';
 import { parseJsonc } from '../../../utils/jsoncEdit';
 import { renderTomlArrayItem, validateCodexHooksFragment, type CodexHooksIssue } from '../../../utils/tomlSubtree';
+import { checkYamlMapping } from '../../../utils/yamlMappingCheck';
+import { stripBom } from '../json/stripBom';
 import { analyzeHookDocuments } from './hookOverview';
 
 export interface ProfileValidationInput {
@@ -490,6 +492,51 @@ const validateOpenCodeCommand: Validator = ({ text }) =>
     warningsOnly(markdownBody(text).trim() === '' ? ['opencode-command-empty-body'] : []);
 
 // ------------------------------------------------------------
+// pi
+// ------------------------------------------------------------
+
+/**
+ * pi が frontmatter として YAML のパーサーに渡す部分。改行を `\n` にそろえ、本文が `---` で始まるときに、
+ * 先頭の 4 文字の後から、次の `\n---` の手前までを返す。frontmatter が無いか閉じていなければ null。
+ */
+function piFrontmatterYaml(text: string): string | null {
+    const normalized = stripBom(text).replace(/\r\n?/g, '\n');
+    if (!normalized.startsWith('---')) return null;
+    const end = normalized.indexOf('\n---', 3);
+    return end === -1 ? null : normalized.slice(4, end);
+}
+
+export interface PiFrontmatter {
+    // YAML として読めず、pi がファイルを読み込まない。
+    invalid: boolean;
+    // 空白だけではない文字列の description がある。
+    hasDescription: boolean;
+    // 空ではない文字列の name。
+    name?: string;
+}
+
+/** pi と同じ範囲の frontmatter を読み、pi がファイルを読み込むかに関わる内容を返す。 */
+export function readPiFrontmatter(text: string): PiFrontmatter {
+    const yaml = piFrontmatterYaml(text);
+    if (!yaml) return { invalid: false, hasDescription: false };
+    const check = checkYamlMapping(yaml);
+    if (check.invalid) return { invalid: true, hasDescription: false };
+    if (check.root === 'other') return { invalid: false, hasDescription: false };
+    const fields = parseYamlScalars(yaml);
+    const stringField = (key: string) => (check.nonStringKeys.has(key) ? undefined : fields[key]);
+    const name = stringField('name');
+    return {
+        invalid: false,
+        hasDescription: (stringField('description') ?? '').trim() !== '',
+        ...(name ? { name } : {}),
+    };
+}
+
+/** pi は frontmatter が YAML として読めないプロンプトテンプレートを読み込まない。 */
+const validatePiPrompt: Validator = ({ text }) =>
+    warningsOnly(readPiFrontmatter(text).invalid ? ['pi-frontmatter-invalid'] : []);
+
+// ------------------------------------------------------------
 // 共通
 // ------------------------------------------------------------
 
@@ -552,6 +599,7 @@ const VALIDATORS: Record<string, Validator> = {
     'grok-lsp-json': validateGrokLspJson,
     'grok-hooks': validateGrokHooks,
     'opencode-command': validateOpenCodeCommand,
+    'pi-prompt': validatePiPrompt,
 };
 
 /** 登録された検証処理を実行する。id が無ければ何も検証しない。 */
@@ -589,6 +637,8 @@ const NAME_RULES: Record<string, NameRule> = {
         return read?.status === 'ok' && nonEmptyString(read.meta.name) ? read.meta.name : undefined;
     },
     'grok-command': ({ frontmatter, name }) => `/${frontmatter?.name?.trim() || grokCommandStem(name)}`,
+    // `/<ファイル名から末尾の .md を除いたもの>`。frontmatter の name は使わない。
+    'pi-prompt': ({ name }) => `/${name.replace(/\.md$/, '')}`,
     'grok-workflow': ({ text, name }) => {
         if (text === null) return undefined;
         if (name.toLowerCase().endsWith('.rhai')) {

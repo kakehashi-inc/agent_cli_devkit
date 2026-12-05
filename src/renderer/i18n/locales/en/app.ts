@@ -409,6 +409,10 @@ export default {
                 'codex-hooks-json-unknown-key':
                     'With the key {{arg}}, which is neither description nor hooks, the CLI skips the whole file.',
                 'opencode-command-empty-body': 'The command body is empty. OpenCode registers it as an empty command.',
+                'pi-frontmatter-invalid':
+                    'The frontmatter is not valid YAML, so pi does not load this file. Quote values that contain ": ".',
+                'pi-disabled-in-settings':
+                    'Loading is turned off by an entry (-path or !pattern) in "prompts" of ~/.pi/agent/settings.json.',
                 'not-table': '{{arg}} must be a table.',
                 'not-array': '{{arg}} must be an array.',
                 'type-missing': '{{arg}} is missing.',

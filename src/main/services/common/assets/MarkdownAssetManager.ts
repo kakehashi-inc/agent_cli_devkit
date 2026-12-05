@@ -52,6 +52,8 @@ export interface DirectoryLayout {
     rootFiles?: boolean;
     // '.' で始まる目印のあるフォルダーを、読み込まれない行として出す。
     hiddenNotLoaded?: boolean;
+    // 目印のファイル名とルート直下の .md を、大文字小文字まで一致するものだけ定義として扱う（一覧と ZIP の取り込み）。
+    exactNameCase?: boolean;
 }
 
 export interface AssetReadRoot {
@@ -79,7 +81,8 @@ interface Options {
     nativeAvailable?: () => Promise<boolean>;
     wslAvailable?: (env: AgentEnvironment) => Promise<boolean>;
     // 種別ごとの読み取り元。先頭が書き込み先で、アップロードは常に先頭のルートの直下へ置く。
-    roots: Record<AssetKind, readonly AssetReadRoot[]>;
+    // 読み取り元の無い種別は一覧を使えないものとして返し、操作を受け付けない。
+    roots: Partial<Record<AssetKind, readonly AssetReadRoot[]>>;
 }
 
 // ZIP の取り込み計画。
@@ -114,12 +117,22 @@ export class MarkdownAssetManager {
         return 'Linux';
     }
 
-    private fsFor(env: AgentEnvironment): HomeFs {
+    protected fsFor(env: AgentEnvironment): HomeFs {
         return new HomeFs(env, this.detector);
     }
 
+    private rootsOf(kind: AssetKind): readonly AssetReadRoot[] {
+        return this.options.roots[kind] ?? [];
+    }
+
+    /** 読み取り元のある種別か。 */
+    private hasKind(kind: AssetKind): boolean {
+        return this.rootsOf(kind).length > 0;
+    }
+
+    /** 書き込み先のルート。読み取り元のある種別（hasKind）だけで使う。 */
     private writeRoot(kind: AssetKind): AssetReadRoot {
-        return this.options.roots[kind][0];
+        return this.rootsOf(kind)[0];
     }
 
     private parent(kind: AssetKind): string {
@@ -151,7 +164,7 @@ export class MarkdownAssetManager {
     /** 行の relPath を読み取り元と相対パスに分ける。読み取り元が無いか相対パスが安全でなければ null。 */
     private resolveEntry(kind: AssetKind, relPath: string): ResolvedEntry | null {
         const separator = relPath.indexOf(ORIGIN_SEPARATOR);
-        const roots = this.options.roots[kind];
+        const roots = this.rootsOf(kind);
         const root =
             separator === -1 ? roots[0] : roots.slice(1).find(item => item.origin === relPath.slice(0, separator));
         const rel = separator === -1 ? relPath : relPath.slice(separator + ORIGIN_SEPARATOR.length);
@@ -177,11 +190,11 @@ export class MarkdownAssetManager {
     async list(env: AgentEnvironment, kind: AssetKind): Promise<AssetListReport> {
         const fs = this.fsFor(env);
         const label = env.kind === 'wsl' ? (env.distro ?? 'WSL') : this.nativeLabel();
-        if (!(await fs.isReachable())) {
+        if (!this.hasKind(kind) || !(await fs.isReachable())) {
             return { env, label, kind, available: false, entries: [] };
         }
         const canReveal = (await fs.resolveRealPath(this.parent(kind))) !== null;
-        const roots = this.options.roots[kind];
+        const roots = this.rootsOf(kind);
         const rows: ListedRow[] = [];
         let truncated = false;
         let incomplete = false;
@@ -223,6 +236,7 @@ export class MarkdownAssetManager {
                 maxLevels: scan.maxLevels,
                 ...(scan.rootFiles ? { rootFileExtension: MD_EXTENSION } : {}),
                 ...(scan.hiddenNotLoaded ? { hiddenNotLoaded: true } : {}),
+                ...(scan.exactNameCase ? { exactNameCase: true } : {}),
             });
         }
         const result = await scanFileAssets(fs, root.rel, { extension: MD_EXTENSION, maxDepth: scan.maxDepth });
@@ -344,18 +358,19 @@ export class MarkdownAssetManager {
                 .map(({ path }) => path);
             return { targets, withoutEntry: [] };
         }
-        const entryLower = scan.entryFile.toLowerCase();
+        const isEntryFile = scan.exactNameCase
+            ? (name: string) => name === scan.entryFile
+            : (name: string) => name.toLowerCase() === scan.entryFile.toLowerCase();
+        const isRootMd = scan.exactNameCase ? (path: string) => path.endsWith(MD_EXTENSION) : isMd;
         const hasEntry = (dir: string) =>
             entries.some(({ path, entry }) => {
                 if (entry.isDirectory || !path.startsWith(`${dir}/`)) return false;
                 const segments = path.split('/');
-                return (
-                    segments.length - 1 <= scan.maxLevels && segments[segments.length - 1].toLowerCase() === entryLower
-                );
+                return segments.length - 1 <= scan.maxLevels && isEntryFile(segments[segments.length - 1]);
             });
         const dirs = archiveTopLevelDirs(entries);
         const rootFiles = scan.rootFiles
-            ? entries.filter(({ path, entry }) => !entry.isDirectory && !path.includes('/') && isMd(path))
+            ? entries.filter(({ path, entry }) => !entry.isDirectory && !path.includes('/') && isRootMd(path))
             : [];
         return {
             targets: [...dirs.filter(hasEntry), ...rootFiles.map(({ path }) => path)],
@@ -370,6 +385,7 @@ export class MarkdownAssetManager {
     }
 
     async inspectUpload(env: AgentEnvironment, kind: AssetKind, window: BrowserWindow | null): Promise<AssetOpResult> {
+        if (!this.hasKind(kind)) return { ok: false, message: 'invalid-input' };
         const fs = this.fsFor(env);
         if (!(await fs.isReachable())) return { ok: false, message: 'unavailable' };
         const filters = [

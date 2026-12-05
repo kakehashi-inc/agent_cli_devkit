@@ -1,5 +1,10 @@
 import { extname } from 'path';
-import type { AssetEntry, AssetEntryLink, AssetEntryStatus } from '../../../../shared/agents/types';
+import type {
+    AssetEntry,
+    AssetEntryLink,
+    AssetEntryStatus,
+    AssetNotLoadedReason,
+} from '../../../../shared/agents/types';
 import { parseFrontmatter } from '../../../utils/frontmatter';
 import { isSafePathSegment } from '../fs/archiveEntryPath';
 import type { ListedEntry } from '../fs/atomicFile';
@@ -45,6 +50,9 @@ export interface DirScanOptions {
     rootFileExtension?: string;
     // ルート直下の目印のないフォルダーを、読み込まれない行として出す（'.' で始まるものは出さない）。
     listWithoutEntry?: boolean;
+    // 目印のファイル名とルート直下のファイルの拡張子を、大文字小文字まで一致するものだけ読み込まれる定義にする。
+    // 大文字小文字だけが違うものは読み込まれない行（'file-name-case'）にし、そのフォルダーの下も探す。
+    exactNameCase?: boolean;
     // '.' で始まる目印のないフォルダーの下も探す。
     walkHidden?: boolean;
     // 一覧の対象にしないルート直下の名前か。
@@ -222,8 +230,15 @@ export async function scanDirAssets(fs: HomeFs, rootRel: string, options: DirSca
         markerRel: string;
         via: boolean;
         status?: AssetEntryStatus;
+        notLoaded?: AssetNotLoadedReason;
     }[] = [];
-    const files: { item: ListedEntry; relPath: string; full: string; via: boolean }[] = [];
+    const files: {
+        item: ListedEntry;
+        relPath: string;
+        full: string;
+        via: boolean;
+        notLoaded?: AssetNotLoadedReason;
+    }[] = [];
     const rootKey = await fs.realPathKey(rootRel);
     if (rootKey !== null) visited.add(rootKey);
 
@@ -259,8 +274,13 @@ export async function scanDirAssets(fs: HomeFs, rootRel: string, options: DirSca
             }
             if (item.kind === 'file') {
                 if (!isRootFile) continue;
-                if (safe) files.push({ item, relPath, full, via });
-                else scan.entries.push(statusRow(item, relPath, 'refused-name', true, via, stem));
+                if (safe) {
+                    const caseDiffers =
+                        options.exactNameCase && !item.name.endsWith(options.rootFileExtension as string);
+                    files.push({ item, relPath, full, via, ...(caseDiffers ? { notLoaded: 'file-name-case' } : {}) });
+                } else {
+                    scan.entries.push(statusRow(item, relPath, 'refused-name', true, via, stem));
+                }
                 found += 1;
                 continue;
             }
@@ -271,9 +291,18 @@ export async function scanDirAssets(fs: HomeFs, rootRel: string, options: DirSca
                 continue;
             }
             const inner = item.isLink ? await readDirect(fs, full, scan) : (children.get(item.name) ?? []);
-            const marker = inner.find(child => child.kind === 'file' && child.name.toLowerCase() === entryLower);
+            const markers = inner.filter(child => child.kind === 'file' && child.name.toLowerCase() === entryLower);
+            const exactMarker = markers.find(child => child.name === options.entryFile);
+            const marker = options.exactNameCase ? exactMarker : markers[0];
             const hidden = item.name.startsWith('.');
             const unwalked = (hidden && !options.walkHidden) || UNWALKED_DIR_NAMES.has(item.name);
+            // 大文字小文字だけが違う目印のフォルダーは読み込まれない行にし、目印のないフォルダーと同じく下も探す。
+            const caseRow = options.exactNameCase === true && !marker && markers.length > 0;
+            if (caseRow) {
+                const markerRel = `${full}/${markers[0].name}`;
+                dirs.push({ item, relPath, full, markerRel, via, notLoaded: 'file-name-case' });
+                found += 1;
+            }
             if (marker) {
                 const status = hidden && options.hiddenNotLoaded ? 'no-entry-file' : undefined;
                 dirs.push({ item, relPath, full, markerRel: `${full}/${marker.name}`, via, status });
@@ -292,6 +321,7 @@ export async function scanDirAssets(fs: HomeFs, rootRel: string, options: DirSca
             if (item.isLink) {
                 const key = await fs.realPathKey(full);
                 if (key === null || visited.has(key)) {
+                    if (caseRow) continue;
                     const status = key === null ? 'dangling-link' : 'link-loop';
                     scan.entries.push(statusRow(item, relPath, status, false, via));
                     found += 1;
@@ -301,6 +331,7 @@ export async function scanDirAssets(fs: HomeFs, rootRel: string, options: DirSca
             }
             const below = level < options.maxLevels ? await visit(full, relPath, level + 1, via || item.isLink) : 0;
             found += below;
+            if (caseRow) continue;
             if (item.isLink) {
                 const status = below > 0 ? 'link-folder' : 'no-entry-file';
                 scan.entries.push(statusRow(item, relPath, status, false, via));
@@ -315,7 +346,7 @@ export async function scanDirAssets(fs: HomeFs, rootRel: string, options: DirSca
 
     await visit(rootRel, '', 1, false);
     const texts = await readTexts(fs, [...dirs.map(dir => dir.markerRel), ...files.map(file => file.full)]);
-    for (const { item, relPath, full, markerRel, via, status } of dirs) {
+    for (const { item, relPath, full, markerRel, via, status, notLoaded } of dirs) {
         const stats = await fs.dirStats(full);
         const meta = describe(texts.get(markerRel) ?? null);
         const extra = options.extraMeta ? await options.extraMeta(full) : {};
@@ -330,9 +361,10 @@ export async function scanDirAssets(fs: HomeFs, rootRel: string, options: DirSca
             mtimeMs: stats.mtimeMs,
             ...(link ? { link } : {}),
             ...(status ? { status } : {}),
+            ...(notLoaded ? { notLoaded } : {}),
         });
     }
-    for (const { item, relPath, full, via } of files) {
+    for (const { item, relPath, full, via, notLoaded } of files) {
         const link = linkOf(item, via);
         scan.entries.push({
             name: item.name.slice(0, item.name.length - (rootExtension as string).length),
@@ -342,6 +374,7 @@ export async function scanDirAssets(fs: HomeFs, rootRel: string, options: DirSca
             ...describe(texts.get(full) ?? null),
             mtimeMs: await fileMtime(fs, full, item),
             ...(link ? { link } : {}),
+            ...(notLoaded ? { notLoaded } : {}),
         });
     }
     return scan;

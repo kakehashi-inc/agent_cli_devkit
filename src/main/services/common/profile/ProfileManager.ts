@@ -55,7 +55,7 @@ import {
 import { codeOf, revisionOf, withBom, type ListedEntry, type ListedTree, type StrictRead } from '../fs/atomicFile';
 import { HomeFs } from '../wsl/HomeFs';
 import type { WslDetector } from '../wsl/WslDetector';
-import { FileCollectionManager, isLoadedEntry } from './FileCollectionManager';
+import { FileCollectionManager, isLoadedEntry, type CollectionLoadRule } from './FileCollectionManager';
 import {
     additionInfoOf,
     applyHookEntryChange,
@@ -433,12 +433,14 @@ export class ProfileManager {
     constructor(
         private readonly detector: WslDetector,
         private readonly spec: AgentProfileSpec,
-        private readonly resolveDoc?: ProfileDocResolver
+        private readonly resolveDoc?: ProfileDocResolver,
+        // ファイル一覧の loadRule の名前ごとの判定処理。
+        loadRules: Readonly<Record<string, CollectionLoadRule>> = {}
     ) {
         for (const tab of [...spec.settingsTabs, ...spec.assetTabs]) {
             for (const section of tab.sections) this.sections.set(section.id, section);
         }
-        this.collections = new FileCollectionManager(detector, spec.agentId);
+        this.collections = new FileCollectionManager(detector, spec.agentId, loadRules);
     }
 
     getSpec(): AgentProfileSpec {

@@ -11,7 +11,10 @@ interface Mark {
     color: 'default' | 'warning' | 'error';
 }
 
-/** 行の補足（リンク、読み込まれない状態、由来、同じ名前の優先関係）を名前の下へ小さく並べる。無ければ何も出さない。 */
+/**
+ * 行の補足（リンク、読み込まれない状態と理由、由来、同じ名前の優先関係、CLI が使う名前の重なり）を
+ * 名前の下へ小さく並べる。無ければ何も出さない。
+ */
 export const AssetEntryMarks: React.FC<{ entry: AssetEntry; i18nPrefix: string }> = ({ entry, i18nPrefix }) => {
     const { t } = useTranslation();
     const originLabel = (origin: string) => t(`${i18nPrefix}.origin.${origin}`);
@@ -33,6 +36,23 @@ export const AssetEntryMarks: React.FC<{ entry: AssetEntry; i18nPrefix: string }
             label: t(`${i18nPrefix}.entryMark.status.${entry.status}`),
             hint: t(`${i18nPrefix}.entryMark.statusHint.${entry.status}`),
             color: entry.status === 'refused-name' ? 'error' : 'warning',
+        });
+    }
+    if (entry.notLoaded) {
+        marks.push({
+            key: 'not-loaded',
+            label: t(`${i18nPrefix}.entryMark.notLoaded.${entry.notLoaded}`),
+            hint: t(`${i18nPrefix}.entryMark.notLoadedHint.${entry.notLoaded}`),
+            color: 'warning',
+        });
+    }
+    if (entry.duplicateName !== undefined) {
+        const name = entry.duplicateName;
+        marks.push({
+            key: 'duplicate-name',
+            label: t(`${i18nPrefix}.entryMark.duplicateName`, { name }),
+            hint: t(`${i18nPrefix}.entryMark.duplicateNameHint`, { name }),
+            color: 'warning',
         });
     }
     if (entry.overriddenBy) {

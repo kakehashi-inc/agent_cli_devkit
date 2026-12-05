@@ -25,6 +25,8 @@ export type ProfileDocRef = { format: ProfileDocFormat; rel: string } | { format
 export type ProfileValidatorId = string;
 // main 側に登録された表示名の算出処理の名前。
 export type ProfileNameRuleId = string;
+// main 側に登録された、一覧のファイルの読み込みの判定処理の名前。
+export type ProfileLoadRuleId = string;
 
 export interface AgentProfileSpec {
     agentId: string;
@@ -219,6 +221,8 @@ export interface FileCollectionSpec {
     linksNotLoaded?: boolean;
     // 同じ名前のファイルがあると、こちらが隠れる一覧の ID。
     shadowedBy?: string[];
+    // main 側に登録された、CLI の設定や本文の形で読み込まれないファイルを決める処理の名前。
+    loadRule?: ProfileLoadRuleId;
 }
 
 export interface FileCollectionSectionSpec extends ProfileSectionBase {

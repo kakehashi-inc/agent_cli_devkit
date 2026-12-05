@@ -405,6 +405,10 @@ export default {
                 'codex-hooks-json-unknown-key':
                     'description と hooks 以外のキー {{arg}} があると、CLI はファイル全体を読み飛ばします。',
                 'opencode-command-empty-body': 'コマンドの本文が空です。OpenCode は空のコマンドとして登録します。',
+                'pi-frontmatter-invalid':
+                    'frontmatter が YAML として正しくないため、pi は読み込みません。値に「: 」を含むときは引用符で囲んでください。',
+                'pi-disabled-in-settings':
+                    '~/.pi/agent/settings.json の prompts の指定（-path、!pattern）で読み込みが止められています。',
                 'not-table': '{{arg}} はテーブルにしてください。',
                 'not-array': '{{arg}} は配列にしてください。',
                 'type-missing': '{{arg}} がありません。',

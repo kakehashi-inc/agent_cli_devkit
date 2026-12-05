@@ -42,6 +42,8 @@ interface Props {
     columns?: Partial<Record<AssetKind, FmColumn[]>>;
     // 指定するとコマンドのタブを出す。
     profileApi?: ProfileApi;
+    // タブに出す定義の種別（並び順）。未指定はエージェントとスキル。
+    kinds?: readonly AssetKind[];
 }
 
 // セクションのタブ値: エージェント / スキル（AssetKind）に加え、コマンドのタブを持つ。
@@ -62,6 +64,10 @@ function uploadErrorKey(message: string | undefined): string {
             return 'uploadError';
     }
 }
+
+const DEFAULT_KINDS: readonly AssetKind[] = ['agents', 'skills'];
+
+const KIND_TAB_KEYS: Record<AssetKind, string> = { agents: 'tabAgents', skills: 'tabSkills' };
 
 const FRONTMATTER_COLUMNS: Record<AssetKind, FmColumn[]> = {
     agents: [
@@ -86,17 +92,18 @@ const AssetSection: React.FC<{
     notify: Notify;
     columns?: Partial<Record<AssetKind, FmColumn[]>>;
     profileApi?: ProfileApi;
+    kinds: readonly AssetKind[];
     // 更新のたびに変わる値。変わると一覧を読み直す（タブと検索語は保ち、選択は解除する）。
     reloadNonce: number;
-}> = ({ agentId, api, env, notify, columns: columnsByKind, profileApi, reloadNonce }) => {
+}> = ({ agentId, api, env, notify, columns: columnsByKind, profileApi, kinds, reloadNonce }) => {
     const { t } = useTranslation();
     const [searchParams] = useSearchParams();
     const [tab, setTab] = useState<SectionTab>(() =>
-        profileApi && searchParams.get('tab') === 'commands' ? 'commands' : 'agents'
+        profileApi && searchParams.get('tab') === 'commands' ? 'commands' : kinds[0]
     );
     // コマンドのタブは一度開いたらマウントしたままにする。
     const [commandsVisited, setCommandsVisited] = useState(tab === 'commands');
-    const kind: AssetKind = tab === 'commands' ? 'agents' : tab;
+    const kind: AssetKind = tab === 'commands' ? kinds[0] : tab;
     const [reports, setReports] = useState<Record<AssetKind, AssetListReport | null>>({
         agents: null,
         skills: null,
@@ -141,12 +148,13 @@ const AssetSection: React.FC<{
     const load = async () => {
         const request = ++loadRequest.current;
         try {
-            const [agents, skills] = await Promise.all([
-                api.list(env, 'agents').catch(() => null),
-                api.list(env, 'skills').catch(() => null),
-            ]);
+            const listed = await Promise.all(kinds.map(item => api.list(env, item).catch(() => null)));
             if (request !== loadRequest.current) return;
-            setReports({ agents, skills });
+            const next: Record<AssetKind, AssetListReport | null> = { agents: null, skills: null };
+            kinds.forEach((item, index) => {
+                next[item] = listed[index];
+            });
+            setReports(next);
             setChecked({ agents: new Set(), skills: new Set() });
         } finally {
             setLoading(false);
@@ -390,8 +398,9 @@ const AssetSection: React.FC<{
                 }}
                 sx={{ borderBottom: 1, borderColor: 'divider' }}
             >
-                <Tab value='agents' label={t(`${agentId}.assets.tabAgents`)} />
-                <Tab value='skills' label={t(`${agentId}.assets.tabSkills`)} />
+                {kinds.map(item => (
+                    <Tab key={item} value={item} label={t(`${agentId}.assets.${KIND_TAB_KEYS[item]}`)} />
+                ))}
                 {profileApi && <Tab value='commands' label={t(`${agentId}.profile.tab.commands`)} />}
             </Tabs>
 
@@ -588,7 +597,7 @@ const AssetSection: React.FC<{
     );
 };
 
-export const AssetManagerView: React.FC<Props> = ({ agentId, api, columns, profileApi }) => {
+export const AssetManagerView: React.FC<Props> = ({ agentId, api, columns, profileApi, kinds = DEFAULT_KINDS }) => {
     const { t } = useTranslation();
     // 更新中は環境セクションを表示したまま読み直し、タブと検索語を保つ。
     const { environments, loading, refreshing, reloadNonce, load } = useAgentEnvironments(
@@ -654,6 +663,7 @@ export const AssetManagerView: React.FC<Props> = ({ agentId, api, columns, profi
                         notify={notify}
                         columns={columns}
                         profileApi={profileApi}
+                        kinds={kinds}
                         reloadNonce={reloadNonce}
                     />
                 </Box>
@@ -677,6 +687,7 @@ export const AssetManagerView: React.FC<Props> = ({ agentId, api, columns, profi
                                 notify={notify}
                                 columns={columns}
                                 profileApi={profileApi}
+                                kinds={kinds}
                                 reloadNonce={reloadNonce}
                             />
                         </Box>

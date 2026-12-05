@@ -1,15 +1,25 @@
 import { BrowserWindow, ipcMain } from 'electron';
-import { PI_CLI_COMMAND, PI_CLI_ENVIRONMENT, PI_MCP_CHANNELS } from '../../../shared/agents/pi/constants';
-import type { PiEnvironment } from '../../../shared/agents/pi/types';
+import {
+    PI_ASSET_CHANNELS,
+    PI_CLI_COMMAND,
+    PI_CLI_ENVIRONMENT,
+    PI_MCP_CHANNELS,
+} from '../../../shared/agents/pi/constants';
+import { PI_PROFILE_SPEC } from '../../../shared/agents/pi/profileTabs';
+import type { AssetKind, PiEnvironment } from '../../../shared/agents/pi/types';
+import { profileChannels } from '../../../shared/agents/profile/channels';
 import { AgentCliRunner } from '../../services/common/cli/AgentCliRunner';
+import { ProfileManager } from '../../services/common/profile/ProfileManager';
 import { WslDetector } from '../../services/common/wsl/WslDetector';
+import { PiAssetManager } from '../../services/pi/PiAssetManager';
 import { PiMcpManager } from '../../services/pi/PiMcpManager';
+import { piPromptLoadRule } from '../../services/pi/piPromptLoadRule';
+import { registerProfileHandlers } from '../common/profileHandlers';
 
 export function registerPiIpcHandlers(
     detector: WslDetector,
     runner: AgentCliRunner,
-    // 他 agent と同じ形で受け取る。MCP 画面はダイアログを開かないため使わない。
-    _getMainWindow: () => BrowserWindow | null
+    getMainWindow: () => BrowserWindow | null
 ): void {
     runner.setCliEnvironment(PI_CLI_COMMAND, PI_CLI_ENVIRONMENT);
 
@@ -34,5 +44,42 @@ export function registerPiIpcHandlers(
     );
     ipcMain.handle(PI_MCP_CHANNELS.REORDER_DISABLED, (_, env: PiEnvironment, names: string[]) =>
         mcp.reorderDisabledMCPServers(env, names)
+    );
+
+    const asset = new PiAssetManager(detector);
+    ipcMain.handle(PI_ASSET_CHANNELS.GET_ENVIRONMENTS, (_, refresh: unknown) =>
+        listEnvironments(refresh, () => asset.getEnvironments())
+    );
+    ipcMain.handle(PI_ASSET_CHANNELS.LIST, (_, env: PiEnvironment, kind: AssetKind) => asset.list(env, kind));
+    ipcMain.handle(PI_ASSET_CHANNELS.READ_ENTRY, (_, env: PiEnvironment, kind: AssetKind, rel: string) =>
+        asset.readEntry(env, kind, rel)
+    );
+    ipcMain.handle(PI_ASSET_CHANNELS.REVEAL_ENTRY, (_, env: PiEnvironment, kind: AssetKind, rel: string) =>
+        asset.revealEntry(env, kind, rel)
+    );
+    ipcMain.handle(PI_ASSET_CHANNELS.DOWNLOAD, (_, env: PiEnvironment, kind: AssetKind, rels: string[]) =>
+        asset.download(env, kind, rels, getMainWindow())
+    );
+    ipcMain.handle(PI_ASSET_CHANNELS.INSPECT_UPLOAD, (_, env: PiEnvironment, kind: AssetKind) =>
+        asset.inspectUpload(env, kind, getMainWindow())
+    );
+    ipcMain.handle(
+        PI_ASSET_CHANNELS.UPLOAD,
+        (_, env: PiEnvironment, kind: AssetKind, path: string, overwrite: boolean) =>
+            asset.upload(env, kind, path, overwrite)
+    );
+    ipcMain.handle(
+        PI_ASSET_CHANNELS.UPLOAD_FILE,
+        (_, env: PiEnvironment, kind: AssetKind, path: string, overwrite: boolean) =>
+            asset.uploadFile(env, kind, path, overwrite)
+    );
+    ipcMain.handle(PI_ASSET_CHANNELS.DELETE, (_, env: PiEnvironment, kind: AssetKind, rels: string[]) =>
+        asset.deleteSelected(env, kind, rels)
+    );
+
+    registerProfileHandlers(
+        profileChannels('pi'),
+        new ProfileManager(detector, PI_PROFILE_SPEC, undefined, { 'pi-prompts': piPromptLoadRule }),
+        getMainWindow
     );
 }
