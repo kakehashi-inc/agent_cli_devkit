@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A pi group for the pi coding agent, starting with an MCP screen that enables, disables, and reorders pi's MCP servers.
 - The pi MCP screen marks servers that pi itself is set not to connect to, and warns when pi's built-in MCP support is turned off in its settings.
 - A pi Agent / Skill screen to view, search, download, upload, and delete skills and prompt templates (Commands tab), with marks on items pi does not load and on skills whose names collide.
+- A pi Settings screen to edit pi's settings (75 items), external commands, custom providers and models (models.json, hidden until revealed), and context and system prompt files, showing which ones pi uses.
 
 ### Fixed
 

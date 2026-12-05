@@ -536,6 +536,63 @@ export function readPiFrontmatter(text: string): PiFrontmatter {
 const validatePiPrompt: Validator = ({ text }) =>
     warningsOnly(readPiFrontmatter(text).invalid ? ['pi-frontmatter-invalid'] : []);
 
+/**
+ * pi が models.json を解釈する前の処理と同じく、文字列の外にある `//` から行末までと、閉じかっこの直前のカンマを除く。
+ * ブロックコメントは除かない（pi はブロックコメントのあるファイルを読めない）。
+ */
+function stripPiJsonComments(text: string): string {
+    return text
+        .replace(/"(?:\\.|[^"\\])*"|\/\/[^\n]*/g, match => (match[0] === '"' ? match : ''))
+        .replace(/"(?:\\.|[^"\\])*"|,(\s*[}\]])/g, (match, tail: string | undefined) =>
+            tail !== undefined ? tail : match[0] === '"' ? match : ''
+        );
+}
+
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * pi の models.json のスキーマに合わず、ファイル全体が読み込まれなくなる形のうち主なもの（ルート、providers、
+ * プロバイダーの値、models の配列と各モデルの id）を調べる。
+ */
+function piModelsShapeWarnings(parsed: unknown): string[] {
+    if (!isJsonObject(parsed)) return ['pi-models-not-object'];
+    if (!isJsonObject(parsed.providers)) return ['pi-models-providers-invalid'];
+    const warnings: string[] = [];
+    for (const [name, provider] of Object.entries(parsed.providers)) {
+        if (!isJsonObject(provider)) {
+            warnings.push(`pi-models-provider-not-object:${name}`);
+            continue;
+        }
+        if (provider.models === undefined) continue;
+        if (!Array.isArray(provider.models)) {
+            warnings.push(`pi-models-models-not-array:${name}`);
+            continue;
+        }
+        provider.models.forEach((model: unknown, index) => {
+            if (!isJsonObject(model) || typeof model.id !== 'string' || model.id === '') {
+                warnings.push(`pi-models-model-id-missing:${name}.models[${index}]`);
+            }
+        });
+    }
+    return warnings;
+}
+
+/**
+ * pi の models.json を検証する。pi と同じく `//` の行コメントと末尾のカンマを除いて JSON として読み、読めなければ拒否する。
+ * スキーマに合わないと pi はファイル全体を読み込まないので、主な形の違いを警告する。
+ */
+const validatePiModelsJson: Validator = ({ text }) => {
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(stripPiJsonComments(text));
+    } catch {
+        return { errors: ['pi-models-json-invalid'], warnings: [] };
+    }
+    return warningsOnly(piModelsShapeWarnings(parsed));
+};
+
 // ------------------------------------------------------------
 // 共通
 // ------------------------------------------------------------
@@ -600,6 +657,7 @@ const VALIDATORS: Record<string, Validator> = {
     'grok-hooks': validateGrokHooks,
     'opencode-command': validateOpenCodeCommand,
     'pi-prompt': validatePiPrompt,
+    'pi-models-json': validatePiModelsJson,
 };
 
 /** 登録された検証処理を実行する。id が無ければ何も検証しない。 */

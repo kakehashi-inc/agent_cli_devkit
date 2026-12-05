@@ -413,6 +413,15 @@ export default {
                     'The frontmatter is not valid YAML, so pi does not load this file. Quote values that contain ": ".',
                 'pi-disabled-in-settings':
                     'Loading is turned off by an entry (-path or !pattern) in "prompts" of ~/.pi/agent/settings.json.',
+                'pi-models-json-invalid':
+                    'pi cannot read this format. // line comments and trailing commas are allowed, but /* */ comments are not.',
+                'pi-models-not-object': 'The top level must be an object. pi ignores the whole file.',
+                'pi-models-providers-invalid':
+                    'providers must map provider names to definitions. pi ignores the whole file.',
+                'pi-models-provider-not-object':
+                    'The definition of provider {{arg}} is not an object. pi ignores the whole file.',
+                'pi-models-models-not-array': 'models of provider {{arg}} is not an array. pi ignores the whole file.',
+                'pi-models-model-id-missing': '{{arg}} has no non-empty string id. pi ignores the whole file.',
                 'not-table': '{{arg}} must be a table.',
                 'not-array': '{{arg}} must be an array.',
                 'type-missing': '{{arg}} is missing.',

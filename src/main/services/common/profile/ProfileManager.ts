@@ -1128,7 +1128,7 @@ export class ProfileManager {
         const read = await fs.readTextStrict(target.realRel);
         if (read.kind === 'dangling-link' || (read.kind === 'ok' && read.isLink)) warnings.push('delete-link-only');
         if (section.sharedWarningKey) warnings.push('delete-shared-file');
-        if (section.effective === 'firstNonEmpty') {
+        if (section.effective === 'firstNonEmpty' || section.effective === 'firstExisting') {
             const next = await this.nextEffectiveKey(fs, section, file);
             if (next) warnings.push(`delete-effective-moves:${next}`);
         }
@@ -1144,11 +1144,10 @@ export class ProfileManager {
         const listings = new Map<string, Promise<ListedTree>>();
         const targets = await Promise.all(section.files.map(item => this.resolveFixedFile(fs, item, listings)));
         const reads = await fs.readTextStrictMany(targets.map(target => target.realRel));
-        const nonEmpty = section.files.filter((_, index) => {
-            const read = reads.get(targets[index].realRel);
-            return read?.kind === 'ok' && (!read.utf8Clean || read.text.trim() !== '');
-        });
-        return nonEmpty[0]?.key === file.key && nonEmpty[1] ? nonEmpty[1].key : null;
+        const candidates = section.files.filter((_, index) =>
+            countsForEffective(section, reads.get(targets[index].realRel))
+        );
+        return candidates[0]?.key === file.key && candidates[1] ? candidates[1].key : null;
     }
 
     /**
@@ -2141,6 +2140,16 @@ function customDocument(label: string, text: string | null, path: string[] | nul
     return hookDocumentOf(label, dirOf(label), path, text, undefined, true);
 }
 
+/**
+ * 固定ファイルが section の有効の判定の対象になるか。'firstExisting' は存在するファイルすべて、
+ * それ以外は内容のあるファイル（blankCounts なら 1 文字以上、無ければ空白以外の文字がある。UTF-8 として読めないファイルを含む）。
+ */
+function countsForEffective(section: FixedFileSetSectionSpec, read: StrictRead | undefined): boolean {
+    if (read?.kind !== 'ok') return false;
+    if (section.effective === 'firstExisting' || !read.utf8Clean) return true;
+    return section.blankCounts === true ? read.text.length > 0 : read.text.trim() !== '';
+}
+
 /** 固定ファイルの有効の判定を行に反映する。読めないファイルより後は判定しない。 */
 function applyFixedEffective(
     section: FixedFileSetSectionSpec,
@@ -2153,9 +2162,9 @@ function applyFixedEffective(
     for (const [index, row] of rows.entries()) {
         const read = reads.get(targets[index].realRel) as StrictRead;
         if (read.kind === 'error') return;
-        const nonEmpty = read.kind === 'ok' && (!read.utf8Clean || read.text.trim() !== '');
-        row.effective = section.effective === 'all' ? nonEmpty : nonEmpty && !found;
-        if (nonEmpty) found = true;
+        const counts = countsForEffective(section, read);
+        row.effective = section.effective === 'all' ? counts : counts && !found;
+        if (counts) found = true;
     }
 }
 

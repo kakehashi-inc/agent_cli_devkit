@@ -556,7 +556,7 @@ export interface SettingsFieldSpec {
     // type='boolean' のとき: 未設定時に agent が実際に採用する既定値。
     // UI で「未設定（既定: 有効/無効）」と表示するために使う。未確定なら省略する。
     defaultOn?: boolean;
-    // type='string' / 'number' のとき: 未設定時に agent が採用する公式の固定既定値。
+    // type='string' / 'number' / 'enum' のとき: 未設定時に agent が採用する公式の固定既定値（enum は文字列か数値の候補）。
     // UI で「未設定（既定: <値>）」と表示するために使う。環境依存・未確定なら省略する。
     defaultValue?: string | number;
     // type='string' のとき: 受け付ける値の形式（RegExp のパターン文字列。u フラグで評価する）。

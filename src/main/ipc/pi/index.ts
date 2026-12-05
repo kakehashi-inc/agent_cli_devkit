@@ -4,15 +4,17 @@ import {
     PI_CLI_COMMAND,
     PI_CLI_ENVIRONMENT,
     PI_MCP_CHANNELS,
+    PI_SETTINGS_CHANNELS,
 } from '../../../shared/agents/pi/constants';
 import { PI_PROFILE_SPEC } from '../../../shared/agents/pi/profileTabs';
-import type { AssetKind, PiEnvironment } from '../../../shared/agents/pi/types';
+import type { AssetKind, PiEnvironment, SettingsValues } from '../../../shared/agents/pi/types';
 import { profileChannels } from '../../../shared/agents/profile/channels';
 import { AgentCliRunner } from '../../services/common/cli/AgentCliRunner';
 import { ProfileManager } from '../../services/common/profile/ProfileManager';
 import { WslDetector } from '../../services/common/wsl/WslDetector';
 import { PiAssetManager } from '../../services/pi/PiAssetManager';
 import { PiMcpManager } from '../../services/pi/PiMcpManager';
+import { PiSettingsManager } from '../../services/pi/PiSettingsManager';
 import { piPromptLoadRule } from '../../services/pi/piPromptLoadRule';
 import { registerProfileHandlers } from '../common/profileHandlers';
 
@@ -75,6 +77,19 @@ export function registerPiIpcHandlers(
     );
     ipcMain.handle(PI_ASSET_CHANNELS.DELETE, (_, env: PiEnvironment, kind: AssetKind, rels: string[]) =>
         asset.deleteSelected(env, kind, rels)
+    );
+
+    const settings = new PiSettingsManager(detector);
+    ipcMain.handle(PI_SETTINGS_CHANNELS.GET_ENVIRONMENTS, (_, refresh: unknown) =>
+        listEnvironments(refresh, () => settings.getEnvironments())
+    );
+    ipcMain.handle(PI_SETTINGS_CHANNELS.READ, (_, env: PiEnvironment) => settings.read(env));
+    ipcMain.handle(PI_SETTINGS_CHANNELS.READ_RAW, (_, env: PiEnvironment) => settings.readRaw(env));
+    ipcMain.handle(PI_SETTINGS_CHANNELS.WRITE, (_, env: PiEnvironment, values: SettingsValues, base: SettingsValues) =>
+        settings.write(env, values, base)
+    );
+    ipcMain.handle(PI_SETTINGS_CHANNELS.WRITE_RAW, (_, env: PiEnvironment, raw: string, baseRevision: string) =>
+        settings.writeRaw(env, raw, baseRevision)
     );
 
     registerProfileHandlers(

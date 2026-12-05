@@ -3,6 +3,7 @@ export default {
         group: 'pi',
         mcp: 'pi MCP 管理',
         assets: 'pi Agent・Skill 管理',
+        settings: 'pi 設定',
     },
     noEnvironment:
         'pi が見つかりません。pi coding agent を導入して一度起動し、~/.pi/agent を作成してから、「再取得」を押してください。',
@@ -10,6 +11,7 @@ export default {
         group: 'pi（コーディングエージェント）',
         mcpDesc: 'pi が使うユーザー単位の MCP サーバーを有効化/無効化/並べ替えします。',
         assetsDesc: 'pi のスキルとプロンプトテンプレート（コマンド）を管理します。',
+        settingsDesc: 'pi の設定、外部コマンド、指示ファイルを編集します。',
     },
     mcp: {
         title: 'pi MCP 管理',
@@ -147,7 +149,394 @@ export default {
     },
     profile: {
         tab: {
+            settings: '設定',
+            externalCommands: '外部コマンド',
+            instructions: '指示ファイル',
             commands: 'コマンド',
+        },
+        externalCommands: {
+            commandsTitle: 'コマンド',
+            commandLinesTitle: 'コマンドと引数',
+            modelsTitle: 'models.json（独自のプロバイダーとモデル）',
+        },
+        instructions: {
+            contextTitle: 'コンテキストファイル',
+            systemTitle: 'システムプロンプト',
+            variants: '大文字小文字だけ違う {{names}} もあります。pi はこの行のファイルだけを読み込みます。',
+        },
+    },
+    settings: {
+        title: 'pi 設定',
+        description:
+            'pi の設定、外部コマンド、指示ファイルを編集します。設定ファイルは ~/.pi/agent/settings.json で、pi と同じくコメントと末尾のカンマを使えない JSON として扱います。',
+        wslSection: 'WSL: {{distro}}',
+        item: '項目',
+        value: '値',
+        directEdit: '直接編集',
+        directTitle: 'pi の設定ファイルを直接編集',
+        directDesc: '保存するとファイル全体を書き換えます。',
+        directEditValue: 'ファイルを直接編集',
+        unknownValue: '{{value}}（保存済みの値・現在の候補外）',
+        save: '保存',
+        cancel: 'キャンセル',
+        unset: '未設定',
+        unsetDefault: '未設定（既定: {{default}}）',
+        enabled: '有効',
+        disabled: '無効',
+        saveSuccess: '設定を保存しました',
+        saveError: '設定の保存に失敗しました',
+        readError: '設定の読み込みに失敗しました',
+        invalidJson: 'JSON の構文が正しくありません（コメントと末尾のカンマは使えません）',
+        invalidExisting: '既存の JSON が壊れています。先に直接編集で修正してください。',
+        verifyFailed:
+            '編集結果の検証に失敗したため保存を中止しました。ファイルは変更されていません。この項目は「直接編集」で変更してください。',
+        unavailable: 'この環境の設定へアクセスできません。',
+        notice: {
+            timeoutText: '文字列で書かれています。pi が使う値を表示しています。表で保存すると数値で書き込みます。',
+            timeoutInvalid:
+                'pi が解釈できない値です（0 以上の数値か "disabled" を指定します）。このままでは pi の起動時にエラーになります。',
+            sessionDirNotFollowed:
+                'pi はセッションをこの場所に保存します。このアプリはこの指定に従わず、~/.pi/agent の中だけを扱います。',
+        },
+        group: {
+            model: 'モデル・思考',
+            interaction: '操作',
+            tools: 'ツール',
+            sessions: 'セッション',
+            compaction: '会話圧縮',
+            branchSummary: 'ブランチの要約',
+            display: '表示・ターミナル',
+            network: 'ネットワーク・再試行',
+            shell: 'シェル・外部コマンド',
+            resources: 'リソース',
+            updates: '更新・警告',
+        },
+        field: {
+            defaultProvider: {
+                label: 'プロバイダー（defaultProvider）',
+                desc: '起動時に使う AI プロバイダーです。未設定なら自動で選びます。',
+            },
+            defaultModel: {
+                label: 'モデル（defaultModel）',
+                desc: '起動時に使うモデルの ID です。未設定なら自動で選びます。',
+            },
+            defaultThinkingLevel: {
+                label: '思考レベル（defaultThinkingLevel）',
+                desc: '起動時の思考レベルです。',
+            },
+            modelThinkingLevels: {
+                label: 'モデル別の思考レベル（modelThinkingLevels）',
+                desc: '起動時の思考レベルを、provider/modelId の形のキーでモデルごとに指定します。',
+            },
+            thinkingBudgets: {
+                label: '思考のトークン予算（thinkingBudgets）',
+                desc: 'minimal・low・medium・high の思考レベルで使うトークンの予算です。未設定なら組み込みの値を使います。',
+            },
+            enabledModels: {
+                label: '使うモデル（enabledModels）',
+                desc: '起動時の選択とモデルの切り替えに使うモデルのパターンです（--models と同じ形式）。未設定なら使えるすべてのモデルが対象です。',
+            },
+            hideThinkingBlock: {
+                label: '思考ブロックを隠す（hideThinkingBlock）',
+                desc: '会話の表示で思考ブロックを隠します。',
+            },
+            noticesCacheMisses: {
+                label: 'キャッシュの再課金の通知（notices.cacheMisses）',
+                desc: 'モデルの切り替えや時間が空いたあとなどに、プロンプトキャッシュの大部分が再び課金された応答で通知します。',
+            },
+            noticesCacheWarming: {
+                label: 'キャッシュ保温の費用の表示（notices.cacheWarming）',
+                desc: 'キャッシュを保つためのリクエストの費用を表示します。',
+            },
+            noticesCompactionCosts: {
+                label: '圧縮の費用の表示（notices.compactionCosts）',
+                desc: '会話圧縮とブランチの要約の費用を表示します。',
+            },
+            noticesReasoningDrops: {
+                label: '推論の除外の通知（notices.reasoningDrops）',
+                desc: 'プロバイダーがリクエストから推論の項目を外したときに通知します。',
+            },
+            cacheWarming: {
+                label: 'キャッシュの保温（cacheWarming）',
+                desc: '対応するプロバイダーのプロンプトキャッシュを保ちます。streaming は実行中だけ、idle は実行の間も最大 30 分保ち、off は保ちません。',
+            },
+            steeringMode: {
+                label: 'ステアリングの渡し方（steeringMode）',
+                desc: '待機中のステアリングのメッセージを、まとめて（all）または 1 件ずつ（one-at-a-time）渡します。',
+            },
+            followUpMode: {
+                label: 'フォローアップの渡し方（followUpMode）',
+                desc: '待機中のフォローアップのメッセージを、まとめて（all）または 1 件ずつ（one-at-a-time）渡します。',
+            },
+            externalEditor: {
+                label: '外部エディター（externalEditor）',
+                desc: '外部エディターのキー操作で開くコマンドです。未設定なら $VISUAL、$EDITOR、プラットフォームの既定の順に使います。',
+            },
+            doubleEscapeAction: {
+                label: 'Esc 2 回の動作（doubleEscapeAction）',
+                desc: '入力欄が空のときに Esc を 2 回押したときの動作です。tree はツリーの表示、fork は分岐で、none は何もしません。',
+            },
+            treeFilterMode: {
+                label: 'ツリーの初期フィルター（treeFilterMode）',
+                desc: '/tree で最初に使うフィルターです。',
+            },
+            defaultProjectTrust: {
+                label: 'プロジェクトの信頼の既定（defaultProjectTrust）',
+                desc: '信頼を決めていないプロジェクトの扱いです。ask は確認し、always は常に信頼し、never は信頼しません。',
+            },
+            defaultTools: {
+                label: '既定のツール（defaultTools）',
+                desc: '起動時に有効にするツールです。名前を並べると既定（read・bash・edit・write）を置き換え、+名前で追加、-名前で除外します。空の配列は組み込みのツールをすべて止めます。',
+            },
+            codemodeMode: {
+                label: 'codemode の見せ方（codemode.mode）',
+                desc: 'codemode ツールが有効なときのツールの見せ方です。on は宣言したツールにスクリプトからの呼び方を添え、only はツールを codemode からだけ使えるようにします。',
+            },
+            codemodeInlineBudget: {
+                label: 'codemode の宣言の予算（codemode.inlineBudget）',
+                desc: 'codemode ツールの説明でツールの宣言に使う推定トークン数（文字数 / 4）です。入らないツールは searchTools() で探します。0 は名前空間だけを並べます。',
+            },
+            sessionDir: {
+                label: 'セッションの保存先（sessionDir）',
+                desc: 'セッションを保存するフォルダーです。相対パスは作業フォルダーから解決し、環境変数 PI_CODING_AGENT_SESSION_DIR と --session-dir が優先します。このアプリはこの指定に従いません。',
+            },
+            sessionShareDestination: {
+                label: '/share の共有先（sessionShareDestination）',
+                desc: '/share の共有先です。auto は Radius に認証済みなら Radius、それ以外は GitHub の gist を使い、gist は常に gist、radius は Radius だけを使います。',
+            },
+            compactionEnabled: {
+                label: '自動圧縮（compaction.enabled）',
+                desc: '会話を自動で圧縮します。',
+            },
+            compactionReserveTokens: {
+                label: '圧縮を始める空き（compaction.reserveTokens）',
+                desc: 'コンテキストの空きトークンがこの数を下回ると、自動の圧縮を始めます。',
+            },
+            compactionKeepRecentTokens: {
+                label: '要約しない直近のトークン（compaction.keepRecentTokens）',
+                desc: '要約せずに残す直近のトークン数です。',
+            },
+            compactionModelOverrides: {
+                label: 'モデル別の圧縮の設定（compaction.modelOverrides）',
+                desc: '圧縮のトークンの設定を、provider/modelId の形のキーでモデルごとに指定します。',
+            },
+            branchSummaryReserveTokens: {
+                label: '要約の予約トークン（branchSummary.reserveTokens）',
+                desc: 'ブランチの履歴を要約するときに確保するトークン数です。',
+            },
+            branchSummarySkipPrompt: {
+                label: '要約の確認を省く（branchSummary.skipPrompt）',
+                desc: 'ブランチの要約を確認せず、要約しない扱いにします。',
+            },
+            theme: {
+                label: 'テーマ（theme）',
+                desc: '組み込みのテーマ（system はターミナルの配色から決めます）か、独自のテーマの名前です。',
+            },
+            quietStartup: {
+                label: '起動時の表示を抑える（quietStartup）',
+                desc: '起動時のヘッダーと、読み込んだリソースの一覧の表示です。未設定なら表示します。',
+                choice: {
+                    false: '表示する（false）',
+                    header: 'ヘッダーだけ表示する（"header"）',
+                    true: '表示しない（true）',
+                },
+            },
+            tuiMode: {
+                label: '画面のモード（tuiMode）',
+                desc: '対話の画面のモードです。regular は通常の表示、fullscreen は全画面の表示です。',
+            },
+            fullscreenExitOutput: {
+                label: '全画面の終了時の出力（fullscreenExitOutput）',
+                desc: '全画面の表示を終えたときに出力する内容です。transcript は会話、resume-hint は再開の案内です。',
+            },
+            fullscreenScrollbar: {
+                label: '全画面のスクロールバー（fullscreenScrollbar）',
+                desc: '全画面の表示での会話のスクロールバーの表示です。',
+            },
+            fullscreenCopyOnSelect: {
+                label: '選択でコピー（fullscreenCopyOnSelect）',
+                desc: '全画面の表示で、選択したテキストを自動でコピーします。',
+            },
+            fullscreenWheelScrollLines: {
+                label: 'ホイールのスクロール行数（fullscreenWheelScrollLines）',
+                desc: '全画面の表示でマウスホイール 1 回に動く行数で、1 から 100 の数値か "auto" です。',
+            },
+            editorPaddingX: {
+                label: '入力欄の左右の余白（editorPaddingX）',
+                desc: '入力欄の左右の余白（0 から 3 セル）です。',
+            },
+            outputPad: {
+                label: '会話の左右の余白（outputPad）',
+                desc: 'メッセージ、ツールの出力、! コマンドの出力、要約の左右の余白です。',
+                choice: {
+                    zero: '0',
+                    one: '1',
+                },
+            },
+            autocompleteMaxVisible: {
+                label: '補完の表示件数（autocompleteMaxVisible）',
+                desc: '補完の候補を表示する件数（3 から 20）です。',
+            },
+            showHardwareCursor: {
+                label: 'ターミナルのカーソル（showHardwareCursor）',
+                desc: 'pi が描くカーソルの代わりにターミナルのカーソルを使います。未設定なら環境変数 PI_HARDWARE_CURSOR=1 で有効になります。',
+            },
+            terminalShowImages: {
+                label: '画像の表示（terminal.showImages）',
+                desc: '対応するターミナルで画像を表示します。',
+            },
+            terminalImageWidthCells: {
+                label: '画像の幅（terminal.imageWidthCells）',
+                desc: '表示する画像の幅（ターミナルのセル数）です。',
+            },
+            terminalClearOnShrink: {
+                label: '縮んだ行の消去（terminal.clearOnShrink）',
+                desc: '表示の内容が縮んだときに空いた行を消します。未設定なら環境変数 PI_CLEAR_ON_SHRINK=1 で有効になります。',
+            },
+            terminalShowTerminalProgress: {
+                label: 'タブの進捗表示（terminal.showTerminalProgress）',
+                desc: 'ターミナルのタブに OSC 9;4 の進捗を表示します。',
+            },
+            terminalHyperlinks: {
+                label: 'ハイパーリンク（terminal.hyperlinks）',
+                desc: 'OSC 8 のハイパーリンクに対応するかの判定を上書きします。',
+                choice: {
+                    auto: '自動で判定（"auto"）',
+                    true: '使う（true）',
+                    false: '使わない（false）',
+                },
+            },
+            terminalImages: {
+                label: '画像の方式（terminal.images）',
+                desc: '画像の表示に使う方式の判定を上書きします。',
+                choice: {
+                    auto: '自動で判定（"auto"）',
+                    kitty: 'kitty（"kitty"）',
+                    iterm2: 'iTerm2（"iterm2"）',
+                    false: '使わない（false）',
+                },
+            },
+            terminalTrueColor: {
+                label: 'トゥルーカラー（terminal.trueColor）',
+                desc: 'トゥルーカラーに対応するかの判定を上書きします。',
+                choice: {
+                    auto: '自動で判定（"auto"）',
+                    true: '使う（true）',
+                    false: '使わない（false）',
+                },
+            },
+            imagesAutoResize: {
+                label: '画像の自動縮小（images.autoResize）',
+                desc: 'モデルへ送る前に、画像を 2000 × 2000 ピクセル以内に縮小します。',
+            },
+            imagesBlockImages: {
+                label: '画像を送らない（images.blockImages）',
+                desc: 'モデルへ画像を送りません。',
+            },
+            markdownCodeBlockIndent: {
+                label: 'コードブロックの字下げ（markdown.codeBlockIndent）',
+                desc: '表示するコードブロックの行頭に付ける文字列です。未設定なら空白 2 文字です。',
+            },
+            markdownMermaid: {
+                label: 'Mermaid の描画（markdown.mermaid）',
+                desc: 'Mermaid の図の描画です。streaming は応答の途中から、final は応答の完了後に描画し、off は描画しません。',
+            },
+            transport: {
+                label: '通信方式（transport）',
+                desc: '複数の通信方式に対応する AI プロバイダーで優先する方式です。',
+            },
+            httpProxy: {
+                label: 'HTTP プロキシ（httpProxy）',
+                desc: 'pi が管理する HTTP クライアントに HTTP_PROXY と HTTPS_PROXY として渡すプロキシの URL です。',
+            },
+            httpIdleTimeoutMs: {
+                label: 'HTTP の無通信タイムアウト（httpIdleTimeoutMs）',
+                desc: 'HTTP のヘッダーと本文を待つ時間（ミリ秒）です。0 で無効になります。',
+            },
+            websocketConnectTimeoutMs: {
+                label: 'WebSocket の接続タイムアウト（websocketConnectTimeoutMs）',
+                desc: 'WebSocket の接続を待つ時間（ミリ秒）です。0 で無効になります。',
+            },
+            retryEnabled: {
+                label: '自動の再試行（retry.enabled）',
+                desc: '一時的な失敗のとき、エージェントの単位で自動で再試行します。',
+            },
+            retryMaxRetries: {
+                label: '再試行の回数（retry.maxRetries）',
+                desc: 'エージェントの単位で再試行する最大の回数です。',
+            },
+            retryBaseDelayMs: {
+                label: '再試行の初回の待ち時間（retry.baseDelayMs）',
+                desc: '指数的に延ばす待ち時間の最初の値（ミリ秒）です。',
+            },
+            retryMaxAgentDelayMs: {
+                label: '再試行の最大の待ち時間（retry.maxAgentDelayMs）',
+                desc: 'エージェントの単位の再試行で待つ最大の時間（ミリ秒）です。',
+            },
+            retryProviderTimeoutMs: {
+                label: 'プロバイダーのタイムアウト（retry.provider.timeoutMs）',
+                desc: 'プロバイダーへのリクエストのタイムアウト（ミリ秒）です。未設定なら httpIdleTimeoutMs の値を使います。',
+            },
+            retryProviderMaxRetries: {
+                label: 'プロバイダーの再試行の回数（retry.provider.maxRetries）',
+                desc: 'プロバイダーの単位で再試行する回数です。使用量の上限のエラーを pi が扱うのが遅れるため、必要なときだけ増やします。',
+            },
+            retryProviderMaxRetryDelayMs: {
+                label: 'サーバー指定の待ち時間の上限（retry.provider.maxRetryDelayMs）',
+                desc: 'サーバーが指定した再試行の待ち時間の上限（ミリ秒）です。0 で上限を外します。',
+            },
+            shellPath: {
+                label: 'シェル（shellPath）',
+                desc: 'コマンドの実行に使うシェルの実行ファイルのパスです。先頭の ~ を使えます。未設定ならプラットフォームの既定です。',
+            },
+            shellCommandPrefix: {
+                label: 'コマンドの前置き（shellCommandPrefix）',
+                desc: 'シェルのコマンドの前に毎回付ける文字列です。',
+            },
+            npmCommand: {
+                label: 'npm のコマンド（npmCommand）',
+                desc: 'npm のパッケージの確認と導入に使うコマンドと引数です。未設定なら npm です。',
+            },
+            selfUpdateCommand: {
+                label: 'pi の更新コマンド（selfUpdateCommand）',
+                desc: 'pi update が pi 自身の更新に使うコマンドと引数で、{packageName}・{version}・{installSpec} を置き換えます。環境変数 PI_SELF_UPDATE_COMMAND が優先します。',
+            },
+            packages: {
+                label: 'パッケージ（packages）',
+                desc: 'npm・git・ローカルの pi パッケージの指定です。',
+            },
+            extensions: {
+                label: '拡張（extensions）',
+                desc: '読み込む拡張のファイルやフォルダーと、読み込みを止める指定です。',
+            },
+            skills: {
+                label: 'スキル（skills）',
+                desc: '読み込むスキルのファイルやフォルダーと、読み込みを止める指定です。',
+            },
+            prompts: {
+                label: 'プロンプトテンプレート（prompts）',
+                desc: '読み込むプロンプトテンプレートのファイルやフォルダーと、読み込みを止める指定です。',
+            },
+            themes: {
+                label: 'テーマのファイル（themes）',
+                desc: '読み込むテーマのファイルやフォルダーです。',
+            },
+            enableSkillCommands: {
+                label: 'スキルのコマンド（enableSkillCommands）',
+                desc: 'スキルを /skill:名前 のコマンドとして登録します。',
+            },
+            collapseChangelog: {
+                label: '変更履歴を短くする（collapseChangelog）',
+                desc: '更新後に表示する変更履歴を短くまとめ、拡張のパッケージの変更履歴も 1 行ずつにします。',
+            },
+            enableAnalytics: {
+                label: '分析データの共有（enableAnalytics）',
+                desc: '分析データを共有します。現在は試験的な初回のセットアップだけで使います。',
+            },
+            warningsAnthropicExtraUsage: {
+                label: 'Anthropic の追加利用の警告（warnings.anthropicExtraUsage）',
+                desc: 'Anthropic のサブスクリプションの認証で、有料の追加利用になるおそれがあるときに警告します。',
+            },
         },
     },
 };

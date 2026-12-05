@@ -1,4 +1,15 @@
-import type { AssetKind, AssetListReport, AssetOpResult, MCPServers, PiEnvironment, PiMcpEnvInfo } from './types';
+import type {
+    AssetKind,
+    AssetListReport,
+    AssetOpResult,
+    MCPServers,
+    PiEnvironment,
+    PiMcpEnvInfo,
+    SettingsRawResult,
+    SettingsReadResult,
+    SettingsValues,
+    SettingsWriteResult,
+} from './types';
 import type { ProfileApi } from '../profile/types';
 
 // getEnvironments の refresh=true は、WSL distro の検出結果を破棄して検出し直す要求。
@@ -22,5 +33,12 @@ export interface PiIpcApi {
         upload(env: PiEnvironment, kind: AssetKind, zipPath: string, overwrite: boolean): Promise<AssetOpResult>;
         uploadFile(env: PiEnvironment, kind: AssetKind, filePath: string, overwrite: boolean): Promise<AssetOpResult>;
         deleteSelected(env: PiEnvironment, kind: AssetKind, relPaths: string[]): Promise<AssetOpResult>;
+    };
+    settings: {
+        getEnvironments(refresh?: boolean): Promise<{ env: PiEnvironment; label: string }[]>;
+        read(env: PiEnvironment): Promise<SettingsReadResult>;
+        readRaw(env: PiEnvironment): Promise<SettingsRawResult>;
+        write(env: PiEnvironment, values: SettingsValues, base: SettingsValues): Promise<SettingsWriteResult>;
+        writeRaw(env: PiEnvironment, raw: string, baseRevision: string): Promise<SettingsWriteResult>;
     };
 }

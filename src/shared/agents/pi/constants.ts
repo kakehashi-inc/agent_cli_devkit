@@ -1,9 +1,14 @@
+import type { SettingsFieldSpec } from '../types';
+
 // pi coding agent のエージェントディレクトリ。pi の既定の場所に固定し、PI_CODING_AGENT_DIR や --agent-dir で
 // 指定した別の場所は扱わない。
 export const PI_AGENT_DIR = '.pi/agent';
-// pi の全体設定。MCP の機能を止める指定（extensions の PI_MCP_FEATURE_EXCLUSION）と、スキルとプロンプトテンプレートの
-// 読み込みを 1 件ずつ止める指定（skills・prompts の配列）の確認に使う。
+// pi の全体設定。設定画面で編集し、MCP の機能を止める指定（extensions の PI_MCP_FEATURE_EXCLUSION）と、
+// スキルとプロンプトテンプレートの読み込みを 1 件ずつ止める指定（skills・prompts の配列）の確認にも使う。
+// pi はこのファイルを厳密な JSON（先頭の BOM は除く）として読み、空のファイルを空の設定として扱う。
 export const PI_SETTINGS_REL = `${PI_AGENT_DIR}/settings.json`;
+// 独自のプロバイダーとモデルの定義。API キーやヘッダーを含み得る。pi は `//` の行コメントと末尾のカンマを許して読む。
+export const PI_MODELS_REL = `${PI_AGENT_DIR}/models.json`;
 // スキル。SKILL.md のあるフォルダーと、直下の <name>.md を 1 件として読む。
 export const PI_SKILLS_REL = `${PI_AGENT_DIR}/skills`;
 // プロンプトテンプレート（コマンド）。直下の <name>.md を /<name> として読む。
@@ -38,6 +43,14 @@ export const PI_MCP_CHANNELS = {
     REORDER_DISABLED: 'pi-mcp:reorder-disabled-mcp-servers',
 } as const;
 
+export const PI_SETTINGS_CHANNELS = {
+    GET_ENVIRONMENTS: 'pi-settings:get-environments',
+    READ: 'pi-settings:read',
+    READ_RAW: 'pi-settings:read-raw',
+    WRITE: 'pi-settings:write',
+    WRITE_RAW: 'pi-settings:write-raw',
+} as const;
+
 export const PI_ASSET_CHANNELS = {
     GET_ENVIRONMENTS: 'pi-asset:get-environments',
     LIST: 'pi-asset:list',
@@ -49,3 +62,405 @@ export const PI_ASSET_CHANNELS = {
     UPLOAD_FILE: 'pi-asset:upload-file',
     DELETE: 'pi-asset:delete',
 } as const;
+
+// settings.json の項目のうち表で編集できるタイムアウト。pi は数値のほかに "disabled"（0 と同じ）と数字の文字列を受け付ける。
+export const PI_TIMEOUT_SETTING_KEYS = ['httpIdleTimeoutMs', 'websocketConnectTimeoutMs'] as const;
+
+// pi 1.8.0 の settings.json（~/.pi/agent/settings.json）のキー。docs/settings.md の表と schemas/settings.schema.json、
+// 既定値は pi の SettingsManager の実装に合わせる。単一のスカラーは表で編集し、配列・オブジェクト・型の混在する
+// fullscreenWheelScrollLines は直接編集とする。外部コマンドのタブで編集する項目はそのタブへのリンク行にする。
+// pi が自分で記録するキー（$schema、lastChangelogVersion、extensionChangelogVersions、trackingId、deviceId）と、
+// pi が新しいキーへ移す旧キー（queueMode、websockets、showCacheMissNotices、retry.maxDelayMs）は対象外。
+// 既定値が環境変数で変わる項目（showHardwareCursor、terminal.clearOnShrink）と、既定値を持たない項目は既定値を宣言しない。
+export const SETTINGS_FIELDS: SettingsFieldSpec[] = [
+    { key: 'defaultProvider', path: 'defaultProvider', group: 'model', type: 'string' },
+    { key: 'defaultModel', path: 'defaultModel', group: 'model', type: 'string' },
+    {
+        key: 'defaultThinkingLevel',
+        path: 'defaultThinkingLevel',
+        group: 'model',
+        type: 'string',
+        choices: ['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
+        defaultValue: 'medium',
+    },
+    { key: 'modelThinkingLevels', path: 'modelThinkingLevels', group: 'model', type: 'directEdit' },
+    { key: 'thinkingBudgets', path: 'thinkingBudgets', group: 'model', type: 'directEdit' },
+    { key: 'enabledModels', path: 'enabledModels', group: 'model', type: 'directEdit' },
+    { key: 'hideThinkingBlock', path: 'hideThinkingBlock', group: 'model', type: 'boolean', defaultOn: false },
+    { key: 'noticesCacheMisses', path: 'notices.cacheMisses', group: 'model', type: 'boolean', defaultOn: false },
+    { key: 'noticesCacheWarming', path: 'notices.cacheWarming', group: 'model', type: 'boolean', defaultOn: false },
+    {
+        key: 'noticesCompactionCosts',
+        path: 'notices.compactionCosts',
+        group: 'model',
+        type: 'boolean',
+        defaultOn: false,
+    },
+    {
+        key: 'noticesReasoningDrops',
+        path: 'notices.reasoningDrops',
+        group: 'model',
+        type: 'boolean',
+        defaultOn: false,
+    },
+    {
+        key: 'cacheWarming',
+        path: 'cacheWarming',
+        group: 'model',
+        type: 'string',
+        choices: ['off', 'streaming', 'idle'],
+        defaultValue: 'idle',
+    },
+    {
+        key: 'steeringMode',
+        path: 'steeringMode',
+        group: 'interaction',
+        type: 'string',
+        choices: ['all', 'one-at-a-time'],
+        defaultValue: 'one-at-a-time',
+    },
+    {
+        key: 'followUpMode',
+        path: 'followUpMode',
+        group: 'interaction',
+        type: 'string',
+        choices: ['all', 'one-at-a-time'],
+        defaultValue: 'one-at-a-time',
+    },
+    {
+        key: 'externalEditor',
+        path: 'externalEditor',
+        group: 'interaction',
+        type: 'directEdit',
+        linkTab: 'externalCommands',
+    },
+    {
+        key: 'doubleEscapeAction',
+        path: 'doubleEscapeAction',
+        group: 'interaction',
+        type: 'string',
+        choices: ['tree', 'fork', 'none'],
+        defaultValue: 'tree',
+    },
+    {
+        key: 'treeFilterMode',
+        path: 'treeFilterMode',
+        group: 'interaction',
+        type: 'string',
+        choices: ['default', 'no-tools', 'user-only', 'labeled-only', 'all'],
+        defaultValue: 'default',
+    },
+    {
+        key: 'defaultProjectTrust',
+        path: 'defaultProjectTrust',
+        group: 'interaction',
+        type: 'string',
+        choices: ['ask', 'always', 'never'],
+        defaultValue: 'ask',
+    },
+    { key: 'defaultTools', path: 'defaultTools', group: 'tools', type: 'directEdit' },
+    {
+        key: 'codemodeMode',
+        path: 'codemode.mode',
+        group: 'tools',
+        type: 'string',
+        choices: ['on', 'only'],
+        defaultValue: 'on',
+    },
+    {
+        key: 'codemodeInlineBudget',
+        path: 'codemode.inlineBudget',
+        group: 'tools',
+        type: 'number',
+        min: 0,
+        defaultValue: 3000,
+    },
+    // pi はこの場所へセッションを保存する。アプリはこの指定に従わず、~/.pi/agent の既定の場所だけを扱う。
+    { key: 'sessionDir', path: 'sessionDir', group: 'sessions', type: 'string' },
+    {
+        key: 'sessionShareDestination',
+        path: 'sessionShareDestination',
+        group: 'sessions',
+        type: 'string',
+        choices: ['auto', 'gist', 'radius'],
+        defaultValue: 'auto',
+    },
+    { key: 'compactionEnabled', path: 'compaction.enabled', group: 'compaction', type: 'boolean', defaultOn: true },
+    {
+        key: 'compactionReserveTokens',
+        path: 'compaction.reserveTokens',
+        group: 'compaction',
+        type: 'number',
+        min: 0,
+        max: Number.MAX_SAFE_INTEGER,
+        integer: true,
+        defaultValue: 16384,
+    },
+    {
+        key: 'compactionKeepRecentTokens',
+        path: 'compaction.keepRecentTokens',
+        group: 'compaction',
+        type: 'number',
+        min: 0,
+        max: Number.MAX_SAFE_INTEGER,
+        integer: true,
+        defaultValue: 20000,
+    },
+    { key: 'compactionModelOverrides', path: 'compaction.modelOverrides', group: 'compaction', type: 'directEdit' },
+    {
+        key: 'branchSummaryReserveTokens',
+        path: 'branchSummary.reserveTokens',
+        group: 'branchSummary',
+        type: 'number',
+        defaultValue: 16384,
+    },
+    {
+        key: 'branchSummarySkipPrompt',
+        path: 'branchSummary.skipPrompt',
+        group: 'branchSummary',
+        type: 'boolean',
+        defaultOn: false,
+    },
+    // 組み込みのテーマのほか、独自のテーマの名前と「ライト/ダーク」の組を受け付ける。
+    {
+        key: 'theme',
+        path: 'theme',
+        group: 'display',
+        type: 'string',
+        choices: ['system', 'dark', 'light'],
+        allowCustom: true,
+        defaultValue: 'system',
+    },
+    {
+        key: 'quietStartup',
+        path: 'quietStartup',
+        group: 'display',
+        type: 'enum',
+        enumChoices: [
+            { value: false, labelKey: 'false' },
+            { value: 'header', labelKey: 'header' },
+            { value: true, labelKey: 'true' },
+        ],
+    },
+    {
+        key: 'tuiMode',
+        path: 'tuiMode',
+        group: 'display',
+        type: 'string',
+        choices: ['regular', 'fullscreen'],
+        defaultValue: 'fullscreen',
+    },
+    {
+        key: 'fullscreenExitOutput',
+        path: 'fullscreenExitOutput',
+        group: 'display',
+        type: 'string',
+        choices: ['transcript', 'resume-hint'],
+        defaultValue: 'transcript',
+    },
+    {
+        key: 'fullscreenScrollbar',
+        path: 'fullscreenScrollbar',
+        group: 'display',
+        type: 'string',
+        choices: ['auto', 'always', 'hidden'],
+        defaultValue: 'auto',
+    },
+    {
+        key: 'fullscreenCopyOnSelect',
+        path: 'fullscreenCopyOnSelect',
+        group: 'display',
+        type: 'boolean',
+        defaultOn: true,
+    },
+    // "auto" と 1 から 100 の数値の混在。
+    { key: 'fullscreenWheelScrollLines', path: 'fullscreenWheelScrollLines', group: 'display', type: 'directEdit' },
+    {
+        key: 'editorPaddingX',
+        path: 'editorPaddingX',
+        group: 'display',
+        type: 'number',
+        min: 0,
+        max: 3,
+        integer: true,
+        defaultValue: 0,
+    },
+    {
+        key: 'outputPad',
+        path: 'outputPad',
+        group: 'display',
+        type: 'enum',
+        enumChoices: [
+            { value: 0, labelKey: 'zero' },
+            { value: 1, labelKey: 'one' },
+        ],
+        defaultValue: 1,
+    },
+    {
+        key: 'autocompleteMaxVisible',
+        path: 'autocompleteMaxVisible',
+        group: 'display',
+        type: 'number',
+        min: 3,
+        max: 20,
+        integer: true,
+        defaultValue: 5,
+    },
+    { key: 'showHardwareCursor', path: 'showHardwareCursor', group: 'display', type: 'boolean' },
+    { key: 'terminalShowImages', path: 'terminal.showImages', group: 'display', type: 'boolean', defaultOn: true },
+    {
+        key: 'terminalImageWidthCells',
+        path: 'terminal.imageWidthCells',
+        group: 'display',
+        type: 'number',
+        min: 1,
+        integer: true,
+        defaultValue: 60,
+    },
+    { key: 'terminalClearOnShrink', path: 'terminal.clearOnShrink', group: 'display', type: 'boolean' },
+    {
+        key: 'terminalShowTerminalProgress',
+        path: 'terminal.showTerminalProgress',
+        group: 'display',
+        type: 'boolean',
+        defaultOn: false,
+    },
+    {
+        key: 'terminalHyperlinks',
+        path: 'terminal.hyperlinks',
+        group: 'display',
+        type: 'enum',
+        enumChoices: [
+            { value: 'auto', labelKey: 'auto' },
+            { value: true, labelKey: 'true' },
+            { value: false, labelKey: 'false' },
+        ],
+        defaultValue: 'auto',
+    },
+    {
+        key: 'terminalImages',
+        path: 'terminal.images',
+        group: 'display',
+        type: 'enum',
+        enumChoices: [
+            { value: 'auto', labelKey: 'auto' },
+            { value: 'kitty', labelKey: 'kitty' },
+            { value: 'iterm2', labelKey: 'iterm2' },
+            { value: false, labelKey: 'false' },
+        ],
+        defaultValue: 'auto',
+    },
+    {
+        key: 'terminalTrueColor',
+        path: 'terminal.trueColor',
+        group: 'display',
+        type: 'enum',
+        enumChoices: [
+            { value: 'auto', labelKey: 'auto' },
+            { value: true, labelKey: 'true' },
+            { value: false, labelKey: 'false' },
+        ],
+        defaultValue: 'auto',
+    },
+    { key: 'imagesAutoResize', path: 'images.autoResize', group: 'display', type: 'boolean', defaultOn: true },
+    { key: 'imagesBlockImages', path: 'images.blockImages', group: 'display', type: 'boolean', defaultOn: false },
+    // 既定値は空白 2 文字で、表の既定値の表示では見分けられないため宣言しない。
+    { key: 'markdownCodeBlockIndent', path: 'markdown.codeBlockIndent', group: 'display', type: 'string' },
+    {
+        key: 'markdownMermaid',
+        path: 'markdown.mermaid',
+        group: 'display',
+        type: 'string',
+        choices: ['off', 'final', 'streaming'],
+        defaultValue: 'streaming',
+    },
+    {
+        key: 'transport',
+        path: 'transport',
+        group: 'network',
+        type: 'string',
+        choices: ['auto', 'sse', 'websocket', 'websocket-cached'],
+        defaultValue: 'auto',
+    },
+    { key: 'httpProxy', path: 'httpProxy', group: 'network', type: 'string' },
+    {
+        key: 'httpIdleTimeoutMs',
+        path: 'httpIdleTimeoutMs',
+        group: 'network',
+        type: 'number',
+        min: 0,
+        defaultValue: 300000,
+    },
+    {
+        key: 'websocketConnectTimeoutMs',
+        path: 'websocketConnectTimeoutMs',
+        group: 'network',
+        type: 'number',
+        min: 0,
+        defaultValue: 15000,
+    },
+    { key: 'retryEnabled', path: 'retry.enabled', group: 'network', type: 'boolean', defaultOn: true },
+    { key: 'retryMaxRetries', path: 'retry.maxRetries', group: 'network', type: 'number', defaultValue: 3 },
+    { key: 'retryBaseDelayMs', path: 'retry.baseDelayMs', group: 'network', type: 'number', defaultValue: 2000 },
+    {
+        key: 'retryMaxAgentDelayMs',
+        path: 'retry.maxAgentDelayMs',
+        group: 'network',
+        type: 'number',
+        defaultValue: 60000,
+    },
+    // 未設定時は httpIdleTimeoutMs の値を使うため既定値を宣言しない。
+    { key: 'retryProviderTimeoutMs', path: 'retry.provider.timeoutMs', group: 'network', type: 'number' },
+    {
+        key: 'retryProviderMaxRetries',
+        path: 'retry.provider.maxRetries',
+        group: 'network',
+        type: 'number',
+        defaultValue: 0,
+    },
+    {
+        key: 'retryProviderMaxRetryDelayMs',
+        path: 'retry.provider.maxRetryDelayMs',
+        group: 'network',
+        type: 'number',
+        defaultValue: 60000,
+    },
+    { key: 'shellPath', path: 'shellPath', group: 'shell', type: 'directEdit', linkTab: 'externalCommands' },
+    {
+        key: 'shellCommandPrefix',
+        path: 'shellCommandPrefix',
+        group: 'shell',
+        type: 'directEdit',
+        linkTab: 'externalCommands',
+    },
+    { key: 'npmCommand', path: 'npmCommand', group: 'shell', type: 'directEdit', linkTab: 'externalCommands' },
+    {
+        key: 'selfUpdateCommand',
+        path: 'selfUpdateCommand',
+        group: 'shell',
+        type: 'directEdit',
+        linkTab: 'externalCommands',
+    },
+    { key: 'packages', path: 'packages', group: 'resources', type: 'directEdit' },
+    { key: 'extensions', path: 'extensions', group: 'resources', type: 'directEdit' },
+    // 文字列の配列だけを扱う（オブジェクトの形は pi が配列へ移す旧形式）。
+    { key: 'skills', path: 'skills', group: 'resources', type: 'directEdit' },
+    { key: 'prompts', path: 'prompts', group: 'resources', type: 'directEdit' },
+    { key: 'themes', path: 'themes', group: 'resources', type: 'directEdit' },
+    {
+        key: 'enableSkillCommands',
+        path: 'enableSkillCommands',
+        group: 'resources',
+        type: 'boolean',
+        defaultOn: true,
+    },
+    { key: 'collapseChangelog', path: 'collapseChangelog', group: 'updates', type: 'boolean', defaultOn: false },
+    { key: 'enableAnalytics', path: 'enableAnalytics', group: 'updates', type: 'boolean', defaultOn: false },
+    {
+        key: 'warningsAnthropicExtraUsage',
+        path: 'warnings.anthropicExtraUsage',
+        group: 'updates',
+        type: 'boolean',
+        defaultOn: true,
+    },
+];

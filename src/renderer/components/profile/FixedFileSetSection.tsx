@@ -102,12 +102,19 @@ export const FixedFileSetSection: React.FC<ProfileSectionProps<FixedFileSetSecti
     );
     const nameOfKey = (key: string) => labels.get(key) ?? key;
 
+    /** 先頭の 1 つだけが有効になる判定で、row の次に有効になり得る行か。 */
+    const isNextCandidate = (item: FixedFileRow): boolean =>
+        section.effective === 'firstExisting'
+            ? item.state === 'ok' || item.state === 'not-utf8'
+            : item.state === 'ok' && !item.empty;
+
     /** 行を削除するときの確認ダイアログの注記。 */
     const deletionNotes = (row: FixedFileRow): string[] => {
         const notes: string[] = [];
         if (section.sharedWarningKey) notes.push(t(section.sharedWarningKey));
-        if (section.effective === 'firstNonEmpty' && row.effective) {
-            const nextRow = rows.slice(rows.indexOf(row) + 1).find(item => item.state === 'ok' && !item.empty);
+        const firstOnly = section.effective === 'firstNonEmpty' || section.effective === 'firstExisting';
+        if (firstOnly && row.effective) {
+            const nextRow = rows.slice(rows.indexOf(row) + 1).find(isNextCandidate);
             if (nextRow) notes.push(t('common.profile.fixed.effectiveMoves', { name: baseNameOf(nextRow.rel) }));
         }
         if (row.aliasKeys && row.aliasKeys.length > 0) {
@@ -262,7 +269,9 @@ export const FixedFileSetSection: React.FC<ProfileSectionProps<FixedFileSetSecti
                                                     </Button>
                                                 }
                                             >
-                                                {t('common.profile.fixed.variants', { names: variants.join(', ') })}
+                                                {t(section.variantsNoteKey ?? 'common.profile.fixed.variants', {
+                                                    names: variants.join(', '),
+                                                })}
                                             </Alert>
                                         )}
                                     </TableCell>

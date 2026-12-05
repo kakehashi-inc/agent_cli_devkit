@@ -409,6 +409,17 @@ export default {
                     'frontmatter が YAML として正しくないため、pi は読み込みません。値に「: 」を含むときは引用符で囲んでください。',
                 'pi-disabled-in-settings':
                     '~/.pi/agent/settings.json の prompts の指定（-path、!pattern）で読み込みが止められています。',
+                'pi-models-json-invalid':
+                    'pi が読めない形式です。// の行コメントと末尾のカンマは使えますが、/* */ のコメントは使えません。',
+                'pi-models-not-object': 'トップレベルはオブジェクトにしてください。pi はファイル全体を読み込みません。',
+                'pi-models-providers-invalid':
+                    'providers をプロバイダー名からの対応表にしてください。pi はファイル全体を読み込みません。',
+                'pi-models-provider-not-object':
+                    'プロバイダー {{arg}} の定義がオブジェクトではありません。pi はファイル全体を読み込みません。',
+                'pi-models-models-not-array':
+                    'プロバイダー {{arg}} の models が配列ではありません。pi はファイル全体を読み込みません。',
+                'pi-models-model-id-missing':
+                    '{{arg}} に空でない文字列の id がありません。pi はファイル全体を読み込みません。',
                 'not-table': '{{arg}} はテーブルにしてください。',
                 'not-array': '{{arg}} は配列にしてください。',
                 'type-missing': '{{arg}} がありません。',

@@ -182,11 +182,16 @@ export interface FixedFileSpec {
 export interface FixedFileSetSectionSpec extends ProfileSectionBase {
     kind: 'fixedFileSet';
     files: FixedFileSpec[];
-    // 'firstNonEmpty' は先頭の空でないファイルだけが有効、'all' はすべて有効。
-    effective?: 'firstNonEmpty' | 'all';
+    // 'firstNonEmpty' は先頭の空でないファイルだけが有効、'firstExisting' は内容にかかわらず先頭の存在するファイルだけが
+    // 有効、'all' は空でないファイルがすべて有効。
+    effective?: 'firstNonEmpty' | 'firstExisting' | 'all';
+    // true なら有効の判定で、空白だけの本文も内容として扱い、0 文字のファイルだけを空とする。
+    blankCounts?: boolean;
     // 同じ実体を指す名前を 1 行にまとめる。
     aggregateByIdentity?: boolean;
     sharedWarningKey?: string;
+    // 大文字小文字だけ違う別ファイルの注記のキー（引数 names）。無ければ共通の注記を出す。
+    variantsNoteKey?: string;
 }
 
 export interface FileCollectionSpec {

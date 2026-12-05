@@ -1,7 +1,7 @@
 import { ipcRenderer } from 'electron';
-import { PI_ASSET_CHANNELS, PI_MCP_CHANNELS } from '../../shared/agents/pi/constants';
+import { PI_ASSET_CHANNELS, PI_MCP_CHANNELS, PI_SETTINGS_CHANNELS } from '../../shared/agents/pi/constants';
 import type { PiIpcApi } from '../../shared/agents/pi/ipc';
-import type { AssetKind, PiEnvironment } from '../../shared/agents/pi/types';
+import type { AssetKind, PiEnvironment, SettingsValues } from '../../shared/agents/pi/types';
 import { profileChannels } from '../../shared/agents/profile/channels';
 import { createProfileApi } from './profileApi';
 
@@ -27,5 +27,14 @@ export const piApi: PiIpcApi = {
         uploadFile: (env, kind, path, overwrite) =>
             ipcRenderer.invoke(PI_ASSET_CHANNELS.UPLOAD_FILE, env, kind, path, overwrite),
         deleteSelected: (env, kind, rels) => ipcRenderer.invoke(PI_ASSET_CHANNELS.DELETE, env, kind, rels),
+    },
+    settings: {
+        getEnvironments: refresh => ipcRenderer.invoke(PI_SETTINGS_CHANNELS.GET_ENVIRONMENTS, refresh),
+        read: env => ipcRenderer.invoke(PI_SETTINGS_CHANNELS.READ, env),
+        readRaw: env => ipcRenderer.invoke(PI_SETTINGS_CHANNELS.READ_RAW, env),
+        write: (env: PiEnvironment, values: SettingsValues, base: SettingsValues) =>
+            ipcRenderer.invoke(PI_SETTINGS_CHANNELS.WRITE, env, values, base),
+        writeRaw: (env, raw, baseRevision) =>
+            ipcRenderer.invoke(PI_SETTINGS_CHANNELS.WRITE_RAW, env, raw, baseRevision),
     },
 };

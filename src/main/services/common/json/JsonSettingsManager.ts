@@ -12,6 +12,7 @@ import type {
 import { settingsValueProblem } from '../../../../shared/agents/settingsValue';
 import {
     deleteJsoncProperty,
+    JSON_ROOT_ERROR,
     jsonSyntaxProblem,
     parseJsonc,
     parseJsoncObject,
@@ -40,6 +41,7 @@ import {
 } from '../fs/configFile';
 import { HomeFs } from '../wsl/HomeFs';
 import { WslDetector } from '../wsl/WslDetector';
+import { isEmptyFile, isJsonRecord } from './jsonConfigFile';
 
 interface Options {
     configRel: string;
@@ -54,6 +56,13 @@ interface Options {
         root: Record<string, unknown>,
         values: Record<string, SettingsFieldValue>
     ) => Record<string, SettingsFieldValue>;
+    // 解釈できたファイルの内容から、項目ごとの注記（key -> i18n キー。<agentId>.settings. からの相対）を決める。
+    fieldNotices?: (root: Record<string, unknown>) => Record<string, string>;
+    // 設定ファイルの読み方。
+    // 'jsonc'（既定）: コメントと末尾カンマを許し、空白だけのファイルを空の設定として読む。
+    // 'strict': 先頭の BOM を除いた内容を JSON として読む。空（BOM も無い 0 バイト）のファイルだけを空の設定とし、
+    //           BOM だけのファイル、空白だけのファイル、コメントや末尾カンマを含むファイルは解釈できないファイルとする。
+    syntax?: 'jsonc' | 'strict';
 }
 
 /** JSON / JSONC 設定のスカラー差分編集と raw 編集を提供する。 */
@@ -125,12 +134,30 @@ export class JsonSettingsManager {
         return this.options.displayValues ? this.options.displayValues(root, values) : values;
     }
 
+    /** 空の設定として扱うファイルか（options.syntax の規則）。 */
+    private isEmpty(file: ConfigFile): boolean {
+        return this.options.syntax === 'strict' ? isEmptyFile(file) : file.text.trim().length === 0;
+    }
+
+    /** テキストを options.syntax の規則で解釈する。読めない内容とオブジェクト以外のルートは例外を投げる。 */
+    private parseObject(text: string): Record<string, unknown> {
+        if (this.options.syntax !== 'strict') return parseJsoncObject(text);
+        const parsed: unknown = JSON.parse(text);
+        if (!isJsonRecord(parsed)) throw new Error(JSON_ROOT_ERROR);
+        return parsed;
+    }
+
+    /** 編集後のテキストを検証のために解釈する。 */
+    private parseEdited(text: string): unknown {
+        return this.options.syntax === 'strict' ? JSON.parse(text) : parseJsonc(text);
+    }
+
     /** 設定ファイルを読めなかったときの読み取り結果。 */
     unreadable(env: AgentEnvironment, detail: string): SettingsReadResult {
         return { ...this.resultBase(env), exists: true, values: this.valuesOf({}), readFailed: detail };
     }
 
-    /** 未作成のファイルと空白だけのファイルを保存するときの最初の内容。 */
+    /** 未作成のファイルと空のファイル（options.syntax の規則）を保存するときの最初の内容。 */
     private initialText(): string {
         return `${JSON.stringify(this.options.initial ?? {}, null, 2)}\n`;
     }
@@ -145,18 +172,20 @@ export class JsonSettingsManager {
         }
         let root: Record<string, unknown> = {};
         let parseError: SettingsParseError | undefined;
-        if (file.text.trim().length > 0) {
+        if (!this.isEmpty(file)) {
             try {
-                root = parseJsoncObject(file.text);
+                root = this.parseObject(file.text);
             } catch (error) {
                 parseError = jsonSyntaxProblem(error, file.text);
             }
         }
+        const notices = parseError ? undefined : this.options.fieldNotices?.(root);
         return {
             ...this.resultBase(env),
             exists: file.exists,
             values: this.displayValuesOf(root),
             ...(parseError ? { parseError } : {}),
+            ...(notices && Object.keys(notices).length > 0 ? { notices } : {}),
         };
     }
 
@@ -191,7 +220,8 @@ export class JsonSettingsManager {
 
     /**
      * テーブル編集の保存。既存テキストへ登録項目だけを外科的に反映して書き戻す。
-     * コメント・空行・インデント・改行コード・BOM など対象外の文字列は保持する。ファイルが無いか空白だけなら initial から始める。
+     * コメント・空行・インデント・改行コード・BOM など対象外の文字列は保持する。ファイルが無いか空（options.syntax の規則）なら
+     * initial から始める。
      * 読めないファイルは read-failed、解釈できないファイルは invalid-existing-json を返し、何も書かない。
      * registry の制約を満たさない値が含まれていれば、何も書かずに失敗を返す。
      * 保存する項目の現在の値が読み込んだ時点の値（base）と違えば、conflict を返して何も書かない。他の項目の変更はそのまま残す。
@@ -207,10 +237,10 @@ export class JsonSettingsManager {
         } catch (error) {
             return saveFailure(error, this.options.configRel);
         }
-        let text = file.text.trim().length > 0 ? file.text : normalizeEol(this.initialText(), file.eol);
+        let text = this.isEmpty(file) ? normalizeEol(this.initialText(), file.eol) : file.text;
         const expected: Record<string, unknown> = {};
         try {
-            Object.assign(expected, parseJsoncObject(text));
+            Object.assign(expected, this.parseObject(text));
         } catch {
             return { ok: false, message: 'invalid-existing-json' };
         }
@@ -232,7 +262,7 @@ export class JsonSettingsManager {
 
         // 検証: 編集後テキストが期待モデルと一致しなければ書き込まない（空オブジェクトは無視して比較）。
         try {
-            if (!deepEqualLoose(withoutEmptyObjects(parseJsonc(text)), withoutEmptyObjects(expected))) {
+            if (!deepEqualLoose(withoutEmptyObjects(this.parseEdited(text)), withoutEmptyObjects(expected))) {
                 console.error(`Settings edit verification mismatch (${JSON.stringify(env)})`);
                 return { ok: false, message: 'verify-failed' };
             }
@@ -246,12 +276,12 @@ export class JsonSettingsManager {
 
     /**
      * 直接編集の保存。baseRevision は読み込んだ時点の revision で、ファイルが変わっていれば conflict を返す。
-     * 改行はファイルの改行へ揃え、JSONC の構文だけを検証する。
+     * 改行はファイルの改行へ揃え、options.syntax の構文だけを検証する。
      */
     async writeRaw(env: AgentEnvironment, input: string, baseRevision: string): Promise<SettingsWriteResult> {
         return saveDirectEdit(this.fsFor(env), this.options.configRel, input, baseRevision, text => {
             try {
-                parseJsoncObject(text);
+                this.parseObject(text);
                 return null;
             } catch {
                 return 'invalid-json';

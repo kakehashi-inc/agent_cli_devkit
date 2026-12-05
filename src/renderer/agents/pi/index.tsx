@@ -1,6 +1,7 @@
-import { Hub as HubIcon, SmartToy as AssetIcon } from '@mui/icons-material';
+import { Hub as HubIcon, Settings as SettingsIcon, SmartToy as AssetIcon } from '@mui/icons-material';
 import { AssetManagerView } from '../../components/agent/AssetManagerView';
 import { McpManagerView } from '../../components/agent/McpManagerView';
+import { SettingsManagerView } from '../../components/agent/SettingsManagerView';
 import type { AssetKind } from '@shared/agents/types';
 import type { FmColumn } from '../../components/assets/assetColumns';
 import type { AgentModule } from '../types';
@@ -52,6 +53,15 @@ export const piModule: AgentModule = {
                     profileApi={api.profile}
                 />
             ),
+        },
+        {
+            path: '/pi/settings',
+            titleKey: 'pi.settings.title',
+            navKey: 'pi.nav.settings',
+            descKey: 'pi.dashboard.settingsDesc',
+            Icon: SettingsIcon,
+            color: '#8a6df0',
+            element: <SettingsManagerView agentId='pi' api={api.settings} profileApi={api.profile} />,
         },
     ],
 };
