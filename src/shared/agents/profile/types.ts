@@ -19,7 +19,7 @@ export type ProfileDocFormat = 'json' | 'jsonc' | 'toml';
 
 // 論理文書。タブ間の再読込の単位。rel はホームからの相対パス。
 // resolver は実行時に相対パスを決める処理の名前（候補が複数ある設定ファイルなど）。
-// strict は format が json の文書に使う。true なら値の読み書きで、先頭の BOM を除いた内容を厳密な JSON として読み、
+// strict は format が json の文書に使う。true なら値の読み書き（フックの一覧と編集を除く）で、先頭の BOM を除いた内容を厳密な JSON として読み、
 // 0 バイトのファイルだけを空の文書とする。BOM だけ・空白だけの内容、コメントや末尾のカンマを含む内容、
 // オブジェクト以外のルートは読めない文書とする。
 export type ProfileDocRef = ({ rel: string } | { resolver: string }) & { format: ProfileDocFormat; strict?: boolean };

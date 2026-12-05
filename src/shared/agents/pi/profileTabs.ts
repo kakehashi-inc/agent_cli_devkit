@@ -105,6 +105,7 @@ export const PI_PROFILE_SPEC: AgentProfileSpec = {
                     blankCounts: true,
                     aggregateByIdentity: true,
                     exactNames: true,
+                    variantsNoteKey: 'pi.profile.instructions.variants',
                 },
             ],
         },

@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - Opening or refreshing OpenCode screens no longer adds lines to OpenCode's log file.
+- Saving an instruction file that exists only under a name differing in letter case now renames that file to the standard name, and never a folder with a similar name.
 
 ## [0.7.0] - 2026-11-06
 
