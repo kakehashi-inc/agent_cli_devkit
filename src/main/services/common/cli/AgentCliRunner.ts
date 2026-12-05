@@ -272,9 +272,21 @@ export class AgentCliRunner {
         this.cliEnvironments.set(cli, { ...variables });
     }
 
-    /** native で CLI を起動するときの環境。標準の導入先を補った環境に、CLI ごとの環境変数を加える。 */
+    /**
+     * native で CLI を起動するときの環境。標準の導入先を補った環境に、CLI ごとの環境変数を加える。
+     * Windows は環境変数名の大文字・小文字を区別しないため、登録した名前と大文字・小文字だけが違う
+     * 継承した変数を除いてから加える（両方あると子プロセスへ渡るのは一方だけになる）。
+     */
     private nativeEnvironmentFor(cli: string): NodeJS.ProcessEnv {
-        return { ...nativeCliEnvironment(), ...this.cliEnvironments.get(cli) };
+        const variables = this.cliEnvironments.get(cli) ?? {};
+        const environment: NodeJS.ProcessEnv = { ...nativeCliEnvironment() };
+        if (process.platform === 'win32') {
+            const names = new Set(Object.keys(variables).map(name => name.toUpperCase()));
+            for (const key of Object.keys(environment)) {
+                if (names.has(key.toUpperCase())) delete environment[key];
+            }
+        }
+        return { ...environment, ...variables };
     }
 
     /** WSL のスクリプトで CLI ごとの環境変数を設定する文（登録が無ければ空の配列）。 */
