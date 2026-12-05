@@ -1,4 +1,5 @@
 import {
+    PI_SESSION_DIR_KEY,
     PI_SETTINGS_REL,
     PI_TIMEOUT_SETTING_KEYS,
     PI_WSL_CLI_TEST,
@@ -7,8 +8,7 @@ import {
 import type { SettingsFieldValue } from '../../../shared/agents/pi/types';
 import { JsonSettingsManager } from '../common/json/JsonSettingsManager';
 import { WslDetector } from '../common/wsl/WslDetector';
-
-const SESSION_DIR_KEY = 'sessionDir';
+import { piSessionDirSetting } from './piPaths';
 
 /**
  * タイムアウトの値を pi と同じ規則で読む。
@@ -41,7 +41,7 @@ function withTimeoutNumbers(
     return next;
 }
 
-/** 文字列で書かれたタイムアウト、pi が読めないタイムアウト、セッションの保存先の指定に注記を付ける。 */
+/** 文字列で書かれたタイムアウト、pi が読めないタイムアウト、セッションの保存先の指定（空でない文字列）に注記を付ける。 */
 function piFieldNotices(root: Record<string, unknown>): Record<string, string> {
     const notices: Record<string, string> = {};
     for (const key of PI_TIMEOUT_SETTING_KEYS) {
@@ -49,7 +49,7 @@ function piFieldNotices(root: Record<string, unknown>): Record<string, string> {
         if (state.kind === 'text') notices[key] = 'notice.timeoutText';
         if (state.kind === 'invalid') notices[key] = 'notice.timeoutInvalid';
     }
-    if (typeof root[SESSION_DIR_KEY] === 'string') notices[SESSION_DIR_KEY] = 'notice.sessionDirNotFollowed';
+    if (piSessionDirSetting(root) !== null) notices[PI_SESSION_DIR_KEY] = 'notice.sessionDirNotFollowed';
     return notices;
 }
 

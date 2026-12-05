@@ -108,12 +108,20 @@ export function piPackageIdentity(parsed: PiPackageSource, context: PiPathContex
 }
 
 /**
- * 画面から導入するソースとして受け付けるか。`npm:`・`git:`（後ろに値があるもの）、`https://`・`http://`・`ssh://`、
- * または pi が動く環境の絶対パス（Windows のパスは native の Windows だけ）。
+ * 受け付ける接頭辞（`npm:`・`git:`・`https://`・`http://`・`ssh://`）の後ろの値が `-` で始まるか。
+ * pi は `npm:` の後ろの名前を npm の引数に渡すので、`npm:-g` などはオプションとして解釈される。
+ */
+export function hasOptionLikeValue(source: string): boolean {
+    const prefix = INSTALL_PREFIXES.find(item => source.startsWith(item));
+    return prefix !== undefined && source.slice(prefix.length).trim().startsWith('-');
+}
+
+/**
+ * 画面から導入するソースとして受け付けるか。`npm:`・`git:`・`https://`・`http://`・`ssh://` のうち後ろに `-` で
+ * 始まらない値があるもの、または pi が動く環境の絶対パス（Windows のパスは native の Windows だけ）。
  */
 export function isAcceptedInstallSource(source: string, windows: boolean): boolean {
-    if (INSTALL_PREFIXES.some(prefix => source.startsWith(prefix) && source.slice(prefix.length).trim().length > 0)) {
-        return true;
-    }
+    const prefix = INSTALL_PREFIXES.find(item => source.startsWith(item));
+    if (prefix !== undefined) return source.slice(prefix.length).trim().length > 0 && !hasOptionLikeValue(source);
     return windows ? win32.isAbsolute(source) : posix.isAbsolute(source);
 }

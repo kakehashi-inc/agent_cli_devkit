@@ -188,7 +188,7 @@ export default {
         instructions: {
             contextTitle: 'コンテキストファイル',
             systemTitle: 'システムプロンプト',
-            variants: '大文字小文字だけ違う {{names}} もあります。pi はこの行のファイルだけを読み込みます。',
+            variants: '大文字小文字だけ違う {{names}} もありますが、pi は読み込みません。',
         },
     },
     settings: {

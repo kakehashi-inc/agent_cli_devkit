@@ -506,7 +506,7 @@ export interface PluginCapabilities {
     catalog: boolean;
     // マーケットプレイスの一覧・追加・削除をサポートするか。
     marketplaceManagement: boolean;
-    // 直接インストール元として npm パッケージ名を受け付けるか（OpenCode・pi）。
+    // 直接インストール元として npm のパッケージを受け付けるか（OpenCode はパッケージ名、pi は npm: を付けたパッケージ名）。
     packageSource: boolean;
     // 直接インストール画面の説明文の i18n キー。省略時は共通の説明（@ref / #subdir 指定に対応する書式）。
     sourceHelpKey?: string;

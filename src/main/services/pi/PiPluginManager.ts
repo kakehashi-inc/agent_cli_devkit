@@ -41,7 +41,12 @@ import { guardEdit, isJsonRecord, readStrictJsonFile, sidecarChange } from '../c
 import { HomeFs } from '../common/wsl/HomeFs';
 import { WslDetector } from '../common/wsl/WslDetector';
 import { piCliVersion } from './piCli';
-import { isAcceptedInstallSource, parsePiPackageSource, piPackageIdentity } from './piPackageSource';
+import {
+    hasOptionLikeValue,
+    isAcceptedInstallSource,
+    parsePiPackageSource,
+    piPackageIdentity,
+} from './piPackageSource';
 import { readPiPathContext, resolvePiPath, toPosixPath, type PiPathContext } from './piPaths';
 import { isEnabledByPiOverrides, piOverridePatterns, type PiResourceOverrides } from './piResourceOverrides';
 
@@ -592,7 +597,8 @@ export class PiPluginManager {
     /**
      * `pi install <source> --no-approve` でパッケージを導入する（pi が settings.json の packages へ追加する）。
      * ソースは npm:・git:・http(s)・ssh の URL と絶対パスだけを受け付ける（接頭辞の無い値は pi がホームを基準の
-     * ローカルのパスとして扱うため）。settings.json を読めない場合と、退避ファイルが壊れている場合は実行しない。
+     * ローカルのパスとして扱うため）。接頭辞の後ろの値が `-` で始まるもの（npm の引数でオプションになる）は受け付けない。
+     * settings.json を読めない場合と、退避ファイルが壊れている場合は実行しない。
      * 導入に成功したら、退避ファイルに残る同じパッケージの要素を除く。
      */
     async installFromSource(env: PiEnvironment, source: string): Promise<PluginOpResult> {
@@ -655,7 +661,8 @@ export class PiPluginManager {
 
     /**
      * `pi remove <source> --no-approve` でパッケージを削除する（ローカルのパスは、pi がホームを基準に解決するため
-     * 絶対パスにして渡す）。pi は導入された実体（npm・Git）を消してから settings.json の要素を除く。
+     * 絶対パスにして渡す）。接頭辞の後ろの値が `-` で始まるソース（npm の引数でオプションになる）は実行せず invalid-id を返す。
+     * pi は導入された実体（npm・Git）を消してから settings.json の要素を除く。
      * 無効化中のパッケージは settings.json に無いため、pi は実体を消したうえで「No matching package found」で
      * 終了コード 1 を返す。これを成功として扱い、退避ファイルの要素を除く。それ以外の失敗は pi の出力を返す。
      */
@@ -674,7 +681,9 @@ export class PiPluginManager {
         if ((await piCliVersion(this.runner, env)) === null) return { ok: false, message: 'cli-unavailable' };
         const parsed = parsePiPackageSource(source);
         const cliSource = parsed.type === 'local' ? resolvePiPath(parsed.path, context) : source;
-        if (cliSource === null || !validateOperand(cliSource)) return { ok: false, message: 'invalid-id' };
+        if (cliSource === null || !validateOperand(cliSource) || hasOptionLikeValue(cliSource)) {
+            return { ok: false, message: 'invalid-id' };
+        }
         const result = await this.runPackageCommand(env, 'remove', cliSource);
         if (!result.ok && (inSettings || !this.isNoMatchingPackage(result, cliSource))) {
             return { ok: false, message: (result.stderr || result.stdout).trim() };

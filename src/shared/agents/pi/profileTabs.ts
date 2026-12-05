@@ -8,7 +8,8 @@ const NOT_LOADED_SCAN_DEPTH = 4;
 export const PI_PROFILE_SPEC: AgentProfileSpec = {
     agentId: 'pi',
     docs: {
-        settings: { format: 'json', rel: PI_SETTINGS_REL },
+        // pi は settings.json を厳密な JSON として読み、読めなければファイル全体を使わない。
+        settings: { format: 'json', rel: PI_SETTINGS_REL, strict: true },
         models: { format: 'jsonc', rel: PI_MODELS_REL },
     },
     settingsDoc: 'settings',
@@ -74,23 +75,24 @@ export const PI_PROFILE_SPEC: AgentProfileSpec = {
         {
             id: 'instructions',
             sections: [
-                // pi は候補の順に、内容にかかわらず最初に存在するファイルだけを読む。AGENTS.MD と CLAUDE.MD は
-                // 大文字小文字だけ違う名前として、それぞれの行で扱う。
+                // pi は候補の名前で候補の順にファイルを探し（大文字小文字の区別はファイルシステムに従う）、内容にかかわらず
+                // 最初に存在するものだけを読む。AGENTS.MD と CLAUDE.MD は正式名の次に探す名前として、それぞれの行で扱う。
                 {
                     id: 'instructions-context',
                     kind: 'fixedFileSet',
                     titleKey: 'pi.profile.instructions.contextTitle',
                     files: [
                         { key: 'override', rel: `${PI_AGENT_DIR}/AGENTS.override.md` },
-                        { key: 'agents', rel: `${PI_AGENT_DIR}/AGENTS.md` },
-                        { key: 'claude', rel: `${PI_AGENT_DIR}/CLAUDE.md` },
+                        { key: 'agents', rel: `${PI_AGENT_DIR}/AGENTS.md`, caseVariants: ['AGENTS.MD'] },
+                        { key: 'claude', rel: `${PI_AGENT_DIR}/CLAUDE.md`, caseVariants: ['CLAUDE.MD'] },
                     ],
                     effective: 'firstExisting',
+                    exactNames: true,
                     aggregateByIdentity: true,
                     variantsNoteKey: 'pi.profile.instructions.variants',
                 },
-                // SYSTEM.md は既定のシステムプロンプトを置き換え、APPEND_SYSTEM.md は末尾に追加する。
-                // どちらも 0 文字のファイルは効果が無く、空白だけの本文は内容として扱われる。
+                // SYSTEM.md は既定のシステムプロンプトを置き換え、APPEND_SYSTEM.md は末尾に追加する。pi はそれぞれの名前で
+                // ファイルを探す。どちらも 0 文字のファイルは効果が無く、空白だけの本文は内容として扱われる。
                 {
                     id: 'instructions-system',
                     kind: 'fixedFileSet',
@@ -102,6 +104,7 @@ export const PI_PROFILE_SPEC: AgentProfileSpec = {
                     effective: 'all',
                     blankCounts: true,
                     aggregateByIdentity: true,
+                    exactNames: true,
                 },
             ],
         },

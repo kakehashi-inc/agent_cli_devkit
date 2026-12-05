@@ -6,16 +6,18 @@ import { homePath, MINUTE_MS } from '../common/cleanup/resolvedCleanup';
 import { readStrictJsonFile } from '../common/json/jsonConfigFile';
 import { HomeFs } from '../common/wsl/HomeFs';
 import type { WslDetector } from '../common/wsl/WslDetector';
+import { piSessionDirSetting } from './piPaths';
 import { piPathKey, piSessionFolderName, type PiPathOs } from './piProjectPaths';
 
 // セッションファイルの拡張子（pi と同じく大文字小文字を区別する）。
 const SESSION_FILE_SUFFIX = '.jsonl';
-// ヘッダーを探す範囲。pi は 1 MiB まで探すが、ヘッダーは通常先頭の 1 行なので、この範囲で判定できないものはパス不明にする。
+// すべてのセッションファイルで最初に読む範囲。ヘッダーは通常先頭の数百バイトの 1 行なので、ほとんどはこの範囲で判定できる。
+const HEADER_FIRST_BYTES = 4 * 1024;
+// ヘッダーを探す範囲。最初の範囲で判定できないファイルだけをここまで読み直す。pi は 1 MiB まで探すが、
+// この範囲で判定できないものはパス不明にする。
 const HEADER_MAX_BYTES = 64 * 1024;
 // この時間内に更新された（未来の日時を含む）セッションファイルを含む行は、実行中の可能性があるため承認されない限り削除しない。
 const RECENT_UPDATE_MS = 5 * MINUTE_MS;
-// settings.json の、セッションの保存先を移すキー。
-const SESSION_DIR_KEY = 'sessionDir';
 
 /** セッションフォルダーの中のセッションファイル 1 つ。 */
 interface SessionFile {
@@ -48,12 +50,17 @@ interface SessionHeader {
     cwd: unknown;
 }
 
+/** 先頭の範囲から調べたヘッダー。null はヘッダーが無い（セッションではない）、undefined は範囲の中で判定できない。 */
+type HeaderScan = SessionHeader | null | undefined;
+
 /**
  * pi と同じく、空の行と JSON として読めない行（false・0・null など偽の値を含む）を飛ばし、最初に読めた行を調べる。
  * type が 'session' で文字列の id を持てばヘッダーとして返し、そうでなければセッションではないので null を返す。
- * whole は head がファイル全体か。全体でなければ最後の切れた行は調べない。範囲の中で判定できなければ null。
+ * head は先頭 bytes バイトを読んだもので、bytes より短ければファイル全体とする。全体でなければ最後の切れた行は調べず、
+ * 読めた行が無ければ undefined を返す。
  */
-function parseHeader(head: Buffer, whole: boolean): SessionHeader | null {
+function parseHeader(head: Buffer, bytes: number): HeaderScan {
+    const whole = head.length < bytes;
     const lines = head.toString('utf8').split('\n');
     for (const line of whole ? lines : lines.slice(0, -1)) {
         if (line.trim().length === 0) continue;
@@ -67,7 +74,29 @@ function parseHeader(head: Buffer, whole: boolean): SessionHeader | null {
         const { type, id, cwd } = entry as { type?: unknown; id?: unknown; cwd?: unknown };
         return type === 'session' && typeof id === 'string' ? { id, cwd } : null;
     }
-    return null;
+    return whole ? null : undefined;
+}
+
+/**
+ * 各ファイルのヘッダーを読む。まずすべてを先頭 HEADER_FIRST_BYTES で調べ、判定できないファイルだけを先頭
+ * HEADER_MAX_BYTES まで読み直す。読めないファイルと、その範囲でも判定できないファイルは null にする。
+ */
+async function readHeaders(probe: CleanupProbe, paths: string[]): Promise<(SessionHeader | null)[]> {
+    const scans = (await probe.readHeads(paths, HEADER_FIRST_BYTES)).map(head =>
+        head ? parseHeader(head, HEADER_FIRST_BYTES) : null
+    );
+    const pending = scans.flatMap((scan, index) => (scan === undefined ? [index] : []));
+    if (pending.length > 0) {
+        const heads = await probe.readHeads(
+            pending.map(index => paths[index]),
+            HEADER_MAX_BYTES
+        );
+        pending.forEach((index, i) => {
+            const head = heads[i];
+            scans[index] = head ? parseHeader(head, HEADER_MAX_BYTES) : null;
+        });
+    }
+    return scans.map(scan => scan ?? null);
 }
 
 /** フォルダーの名前の比較用の形（Windows はファイル名の大文字小文字を区別しない）。 */
@@ -113,16 +142,15 @@ async function readSessionRows(probe: CleanupProbe): Promise<SessionRow[]> {
         }
     });
 
-    const heads = await probe.readHeads(
-        files.map(({ file }) => file.path),
-        HEADER_MAX_BYTES
+    const headers = await readHeaders(
+        probe,
+        files.map(({ file }) => file.path)
     );
     const rows = new Map<string, SessionRow>();
     // 行の綴りを符号化したフォルダーの名前 → 行（中身の無いフォルダーを添える先）
     const byFolderName = new Map<string, SessionRow>();
     files.forEach(({ file, folderName }, i) => {
-        const head = heads[i];
-        const header = head ? parseHeader(head, head.length < HEADER_MAX_BYTES) : null;
+        const header = headers[i];
         if (header) file.id = header.id;
         const cwd = typeof header?.cwd === 'string' ? header.cwd : '';
         const key = piPathKey(probe.os, cwd);
@@ -255,10 +283,8 @@ export function createPiSessionDirNotice(detector: WslDetector) {
             const { root } = await readStrictJsonFile(new HomeFs(env, detector), PI_SETTINGS_REL, {
                 allowEmpty: true,
             });
-            const value = root[SESSION_DIR_KEY];
-            return typeof value === 'string' && value.length > 0
-                ? { noticeKey: 'pi.cleanup.notice.sessionDir', noticeParams: { path: value } }
-                : null;
+            const value = piSessionDirSetting(root);
+            return value !== null ? { noticeKey: 'pi.cleanup.notice.sessionDir', noticeParams: { path: value } } : null;
         } catch (error) {
             console.error(`Failed to read ${PI_SETTINGS_REL} (${JSON.stringify(env)}):`, error);
             return null;

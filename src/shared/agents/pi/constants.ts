@@ -3,9 +3,10 @@ import type { CleanupCandidateSpec, PluginCapabilities, SettingsFieldSpec } from
 // pi coding agent のエージェントディレクトリ。pi の既定の場所に固定し、PI_CODING_AGENT_DIR や --agent-dir で
 // 指定した別の場所は扱わない。
 export const PI_AGENT_DIR = '.pi/agent';
-// pi の全体設定。設定画面で編集し、MCP の機能を止める指定（extensions の PI_MCP_BUILTIN_EXTENSION への指定）と、
-// スキルとプロンプトテンプレートの読み込みを 1 件ずつ止める指定（skills・prompts の配列）の確認にも使う。
+// pi の全体設定。設定の項目のほか、パッケージ（packages）、リソースの読み込みの指定（extensions・skills・prompts の
+// 配列。extensions の PI_MCP_BUILTIN_EXTENSION への指定は MCP の機能を止める）、セッションの保存先などを持つ。
 // pi はこのファイルを厳密な JSON（先頭の BOM は除く）として読み、空のファイルを空の設定として扱う。
+// 読めなければファイル全体を使わない。
 export const PI_SETTINGS_REL = `${PI_AGENT_DIR}/settings.json`;
 // 独自のプロバイダーとモデルの定義。API キーやヘッダーを含み得る。pi は `//` の行コメントと末尾のカンマを許して読む。
 export const PI_MODELS_REL = `${PI_AGENT_DIR}/models.json`;
@@ -105,6 +106,8 @@ export const PI_CLEANUP_CHANNELS = {
 // セッションの既定の保存先。直下の --<符号化した作業ディレクトリ>-- のフォルダーに、セッションごとの
 // <日時>_<セッション ID>.jsonl を置く。settings.json の sessionDir などで指定した別の場所は扱わない。
 export const PI_SESSIONS_REL = `${PI_AGENT_DIR}/sessions`;
+// settings.json の、セッションを保存する場所のキー。pi は空の文字列を指定なしとして扱う。
+export const PI_SESSION_DIR_KEY = 'sessionDir';
 // プロジェクトのフォルダーの信頼の記録。キーは実パスに解決したフォルダーの絶対パス、値は true（信頼する）、
 // false（信頼しない）、null（判断なし）。pi は先頭の BOM を除いた厳密な JSON として読み、値が 3 種類以外なら読み込めない。
 export const PI_TRUST_REL = `${PI_AGENT_DIR}/trust.json`;

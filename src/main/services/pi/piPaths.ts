@@ -1,6 +1,6 @@
 import { posix, win32 } from 'path';
 import { fileURLToPath } from 'url';
-import { PI_AGENT_DIR } from '../../../shared/agents/pi/constants';
+import { PI_AGENT_DIR, PI_SESSION_DIR_KEY } from '../../../shared/agents/pi/constants';
 import type { HomeFs } from '../common/wsl/HomeFs';
 
 /** pi が設定に書いたパスを解決するための、環境のホームとエージェントディレクトリ。 */
@@ -10,6 +10,12 @@ export interface PiPathContext {
     agentDir: string | null;
     // pi が Windows で動く環境（パスの区切りとドライブ文字の扱いが変わる）。
     windows: boolean;
+}
+
+/** settings.json の内容から、pi がセッションを保存する場所の指定（空でない文字列）を返す。無ければ null。 */
+export function piSessionDirSetting(root: Record<string, unknown>): string | null {
+    const value = root[PI_SESSION_DIR_KEY];
+    return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
 /** Windows では `\` を `/` にそろえる。 */

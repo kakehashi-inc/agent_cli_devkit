@@ -19,7 +19,10 @@ export type ProfileDocFormat = 'json' | 'jsonc' | 'toml';
 
 // 論理文書。タブ間の再読込の単位。rel はホームからの相対パス。
 // resolver は実行時に相対パスを決める処理の名前（候補が複数ある設定ファイルなど）。
-export type ProfileDocRef = { format: ProfileDocFormat; rel: string } | { format: ProfileDocFormat; resolver: string };
+// strict は format が json の文書に使う。true なら値の読み書きで、先頭の BOM を除いた内容を厳密な JSON として読み、
+// 0 バイトのファイルだけを空の文書とする。BOM だけ・空白だけの内容、コメントや末尾のカンマを含む内容、
+// オブジェクト以外のルートは読めない文書とする。
+export type ProfileDocRef = ({ rel: string } | { resolver: string }) & { format: ProfileDocFormat; strict?: boolean };
 
 // main 側に登録された検証処理の名前。
 export type ProfileValidatorId = string;
@@ -177,6 +180,8 @@ export interface OrderedListsSectionSpec extends ProfileSectionBase {
 export interface FixedFileSpec {
     key: string;
     rel: string;
+    // exactNames の section で、正式名のファイルが無いときに CLI が読む、正式名と大文字小文字だけ違う名前（読む順）。
+    caseVariants?: string[];
 }
 
 export interface FixedFileSetSectionSpec extends ProfileSectionBase {
@@ -192,6 +197,10 @@ export interface FixedFileSetSectionSpec extends ProfileSectionBase {
     sharedWarningKey?: string;
     // 大文字小文字だけ違う別ファイルの注記のキー（引数 names）。無ければ共通の注記を出す。
     variantsNoteKey?: string;
+    // true なら、正式名と caseVariants の名前のファイルだけを行の実ファイルにする。大文字小文字を区別しない
+    // ファイルシステムでは、OS がその名前で開くファイルを実ファイルにする。無ければ大文字小文字だけ違う名前の
+    // ファイルをすべて行の実ファイルの候補にする。
+    exactNames?: boolean;
 }
 
 export interface FileCollectionSpec {
@@ -384,7 +393,8 @@ export interface FixedFileRow {
     effective?: boolean;
     // 同じ実体を指す他の行の key。
     aliasKeys?: string[];
-    // 大文字小文字だけ違う別ファイルなど、同時に読み込まれている別の実ファイルの名前。
+    // 正式名と大文字小文字だけ違う、行の実ファイル以外のファイルの名前。exactNames でない section では CLI が
+    // 行の実ファイルと同時に読むもの、exactNames の section では CLI が読まないもの。
     variants?: string[];
     // 実ファイルの名前が正式名と大文字小文字だけ違うときの実名。保存で正式名になる。
     realName?: string;

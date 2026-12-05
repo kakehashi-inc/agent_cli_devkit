@@ -190,7 +190,7 @@ export default {
         instructions: {
             contextTitle: 'Context files',
             systemTitle: 'System prompt',
-            variants: '{{names}} also exist with only different letter case. pi reads only the file in this row.',
+            variants: '{{names}} also exist with only different letter case, but pi does not read them.',
         },
     },
     settings: {
