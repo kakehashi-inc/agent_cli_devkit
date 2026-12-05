@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Opening or refreshing OpenCode screens no longer adds lines to OpenCode's log file.
+
 ## [0.7.0] - 2026-11-06
 
 ### Added

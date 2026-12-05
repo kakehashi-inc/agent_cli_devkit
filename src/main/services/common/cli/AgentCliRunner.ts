@@ -30,6 +30,8 @@ import { nativeCliEnvironment } from './nativeCliEnvironment';
  *   プロセスの終了後はタイムアウトを止め、終了済みのプロセスには停止を送らない。
  * - CLI の存在確認は環境ごとにキャッシュする。実行可否は `<cli> --version`（checkCli）、
  *   コマンドの有無だけは CLI 本体を実行せず PATH の解決で確認する（resolveCli）。
+ * - CLI ごとに登録した環境変数（setCliEnvironment）を、その CLI を起動するすべての経路で付ける。
+ *   native は子プロセスの環境に加え、WSL は Windows 側の環境が引き継がれないため、スクリプトで export する。
  */
 
 export interface CliRunResult {
@@ -52,6 +54,8 @@ const MAX_BUFFER = 32 * 1024 * 1024;
 const STDIO_GRACE_MS = 2_000;
 // cmd.exe 経由の実行で `%` を含む引数を拒否したときに stderr として返す機械コード。
 const PERCENT_ARGUMENT_CODE = 'invalid-argument-percent';
+// CLI に付ける環境変数の名前として受け付ける形式（POSIX のシェルで export できる名前）。
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /**
  * 実行引数の検査。二重引用符・改行・制御文字を含む引数は拒否する。
@@ -252,6 +256,33 @@ export class AgentCliRunner {
     private readonly availabilityCache = new Map<string, CliAvailability>();
     // コマンド解決キャッシュ（キー = envId + CLI 名）
     private readonly resolveCache = new Map<string, boolean>();
+    // CLI を起動するときに付ける環境変数（キー = CLI 名）
+    private readonly cliEnvironments = new Map<string, Readonly<Record<string, string>>>();
+
+    /**
+     * CLI を起動するときに付ける環境変数を登録する（同じ CLI への登録は置き換える）。
+     * 名前は ENV_NAME、値は validateArg を満たすものに限る。満たさない場合は例外を投げる。
+     */
+    setCliEnvironment(cli: string, variables: Readonly<Record<string, string>>): void {
+        for (const [name, value] of Object.entries(variables)) {
+            if (!ENV_NAME.test(name) || !validateArg(value)) {
+                throw new Error(`invalid environment variable for ${cli}: ${name}`);
+            }
+        }
+        this.cliEnvironments.set(cli, { ...variables });
+    }
+
+    /** native で CLI を起動するときの環境。標準の導入先を補った環境に、CLI ごとの環境変数を加える。 */
+    private nativeEnvironmentFor(cli: string): NodeJS.ProcessEnv {
+        return { ...nativeCliEnvironment(), ...this.cliEnvironments.get(cli) };
+    }
+
+    /** WSL のスクリプトで CLI ごとの環境変数を設定する文（登録が無ければ空の配列）。 */
+    private wslExportsFor(cli: string): string[] {
+        return Object.entries(this.cliEnvironments.get(cli) ?? {}).map(
+            ([name, value]) => `export ${name}=${shellQuotePosix(value)}`
+        );
+    }
 
     private envKey(env: AgentEnvironment, cli: string): string {
         return env.kind === 'wsl' ? `wsl:${env.distro}:${cli}` : `native:${cli}`;
@@ -312,9 +343,10 @@ export class AgentCliRunner {
                 timeout,
                 windowsVerbatimArguments: true,
                 cwd: homedir(),
+                env: this.nativeEnvironmentFor(cli),
             });
         } else {
-            result = await runProcess(path, args, { timeout, cwd: homedir(), env: nativeCliEnvironment() });
+            result = await runProcess(path, args, { timeout, cwd: homedir(), env: this.nativeEnvironmentFor(cli) });
         }
         return toCliResult(cli, result, timeout, buf => buf.toString('utf8'));
     }
@@ -330,6 +362,7 @@ export class AgentCliRunner {
             'cd ~ || exit 1',
             wslFindCliScript(cli),
             `if [ \${#c} -eq 0 ]; then echo ${shellQuotePosix(`${cli}: command not found`)} >&2; exit 127; fi`,
+            ...this.wslExportsFor(cli),
             `IFS=; set -f; $c ${args.map(shellQuotePosix).join(' ')}`,
         ].join('; ');
         const result = await runProcess(system32Command('wsl.exe'), ['-d', distro, '--exec', 'bash', '-lc', script], {

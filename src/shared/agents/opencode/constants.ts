@@ -37,6 +37,10 @@ export const OPENCODE_CLI_CONFIG_REL = `${OPENCODE_CONFIG_DIR}/cli.json`;
 
 // 全 OS でバージョン確認と各操作に使うコマンド名。
 export const OPENCODE_CLI_COMMAND = 'opencode';
+// アプリが起動する opencode に付ける環境変数。OpenCode は起動のたびに共有のログファイルへ INFO の行を
+// 追記するため、最低レベルを ERROR にして、バージョン確認やセッションの取得で行が増えないようにする
+// （ログファイルを開くことは止められないため、ファイル自体は作られる場合がある）。
+export const OPENCODE_CLI_ENVIRONMENT: Readonly<Record<string, string>> = { OPENCODE_LOG_LEVEL: 'ERROR' };
 // WSL の候補は Windows 側のドライブを除いて opencode を解決し、導入判定でバージョンを確認する。
 export const OPENCODE_WSL_CLI_TEST = wslCliTest(OPENCODE_CLI_COMMAND);
 export const OPENCODE_MCP_CHANNELS = {
