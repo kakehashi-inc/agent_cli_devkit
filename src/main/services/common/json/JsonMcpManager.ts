@@ -33,7 +33,7 @@ interface Options {
     wslTest: string;
     // 設定ファイルと sidecar ファイルの読み方。
     // 'jsonc'（既定）: コメントと末尾カンマを許し、空白だけのファイルを空の設定として読む。
-    // 'strict': 先頭の BOM を除いた内容を JSON として読み、空（0 文字）のファイルを空の設定とする。
+    // 'strict': 先頭の BOM を除いた内容を JSON として読む。空（0 文字）や空白だけのファイルも形式の正しくないファイルとする。
     //           rootKey の値がオブジェクトでなければ、形式の正しくないファイル（invalid-file）として扱う。
     syntax?: 'jsonc' | 'strict';
     // エントリの中で接続の有効・無効を表すキー。値が false のエントリの一覧の行に disabledInEntry を付ける。
@@ -100,7 +100,7 @@ export class JsonMcpManager {
     /** 設定ファイルか sidecar ファイルを options.syntax の規則で読む。 */
     private async readFile(fs: HomeFs, rel: string): Promise<JsonFileState> {
         if (this.options.syntax !== 'strict') return readJsoncFile(fs, rel);
-        const state = await readStrictJsonFile(fs, rel, { allowEmpty: true });
+        const state = await readStrictJsonFile(fs, rel);
         const servers = state.root[this.options.rootKey];
         if (servers !== undefined && !isJsonRecord(servers)) {
             throw fileError('invalid-file', rel, formatConfigDetail({ code: 'mcp-servers-not-object' }));
