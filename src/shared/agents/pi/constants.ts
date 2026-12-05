@@ -1,4 +1,4 @@
-import type { PluginCapabilities, SettingsFieldSpec } from '../types';
+import type { CleanupCandidateSpec, PluginCapabilities, SettingsFieldSpec } from '../types';
 
 // pi coding agent のエージェントディレクトリ。pi の既定の場所に固定し、PI_CODING_AGENT_DIR や --agent-dir で
 // 指定した別の場所は扱わない。
@@ -95,6 +95,60 @@ export const PI_ASSET_CHANNELS = {
     UPLOAD_FILE: 'pi-asset:upload-file',
     DELETE: 'pi-asset:delete',
 } as const;
+
+export const PI_CLEANUP_CHANNELS = {
+    GET_ENVIRONMENTS: 'pi-cleanup:get-environments',
+    SCAN: 'pi-cleanup:scan',
+    DELETE: 'pi-cleanup:delete',
+} as const;
+
+// セッションの既定の保存先。直下の --<符号化した作業ディレクトリ>-- のフォルダーに、セッションごとの
+// <日時>_<セッション ID>.jsonl を置く。settings.json の sessionDir などで指定した別の場所は扱わない。
+export const PI_SESSIONS_REL = `${PI_AGENT_DIR}/sessions`;
+// プロジェクトのフォルダーの信頼の記録。キーは実パスに解決したフォルダーの絶対パス、値は true（信頼する）、
+// false（信頼しない）、null（判断なし）。pi は先頭の BOM を除いた厳密な JSON として読み、値が 3 種類以外なら読み込めない。
+export const PI_TRUST_REL = `${PI_AGENT_DIR}/trust.json`;
+export const PI_SESSIONS_CLEANUP_KEY = 'sessions';
+export const PI_TRUST_RECORDS_CLEANUP_KEY = 'trust-records';
+
+// エージェントディレクトリのうち、消しても pi が作り直すか使わなくなるだけのものを対象にする。
+// セッション（sessions）は作業ディレクトリのパスごとの行、信頼の記録（trust.json）はキーごとの行として、
+// それぞれハンドラーで一覧・削除する。ログとクラッシュの記録は削除だけを行い、中身を表示しない。
+// 設定（settings.json・keybindings.json）、資格情報（auth.json・mcp-auth.json・oauth.json.migrated）、
+// models.json・mcp.json、スキル・プロンプトテンプレート・拡張・テーマ、npm と Git で導入したパッケージ（npm・git）、
+// pi が導入する補助ツール（bin）、pi が起動時に移すか警告する旧配置（hooks・tools・commands と直下の *.jsonl）、
+// pi のロック（*.lock）、アプリ専用の退避先（mcp-disabled.json・settings-disabled-packages.json・extensions-disabled）は対象にしない。
+export const CLEANUP_CANDIDATES: CleanupCandidateSpec[] = [
+    {
+        key: PI_SESSIONS_CLEANUP_KEY,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        confirmWarningKey: 'pi.cleanup.confirmWarning.sessions',
+    },
+    {
+        key: PI_TRUST_RECORDS_CLEANUP_KEY,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        editsFileOnly: true,
+        confirmWarningKey: 'pi.cleanup.confirmWarning.trustRecords',
+    },
+    // -e で指定した一時パッケージのキャッシュ。直下は npm（全パッケージで共有する 1 つの npm プロジェクト）と git-<ホスト>。
+    { key: 'tmp-extensions', path: 'tmp/extensions', defaultChecked: false, expandable: true, childKind: 'dir' },
+    // pi.dev などから取得したプロバイダーごとのモデルの一覧の保存（次の取得で作り直す）。
+    { key: 'models-store', path: 'models-store.json', kind: 'file', defaultChecked: false },
+    // MCP サーバーのログと、5 MB を超えたときに移した 1 世代前のログ。
+    { key: 'mcp-log', path: 'mcp.log', kind: 'file', defaultChecked: false },
+    { key: 'mcp-log-old', path: 'mcp.log.1', kind: 'file', defaultChecked: false },
+    // /debug の出力（描画行と現在のセッションの全メッセージ）。
+    { key: 'debug-log', path: 'pi-debug.log', kind: 'file', defaultChecked: false },
+    // 描画の幅を超えた行があったときの全描画行と、PI_TUI_DEBUG_REDRAW=1 のときの再描画の記録。
+    { key: 'tui-crash-log', path: 'pi-tui-crash.log', kind: 'file', defaultChecked: false },
+    { key: 'tui-debug-log', path: 'pi-tui-debug.log', kind: 'file', defaultChecked: false },
+    // 直近 5 件のクラッシュの記録（スタック・作業ディレクトリ・セッションファイルのパスを含む）。
+    { key: 'crashes', path: 'crashes.json', kind: 'file', defaultChecked: false },
+];
 
 // settings.json の項目のうち表で編集できるタイムアウト。pi は数値のほかに "disabled"（0 と同じ）と数字の文字列を受け付ける。
 export const PI_TIMEOUT_SETTING_KEYS = ['httpIdleTimeoutMs', 'websocketConnectTimeoutMs'] as const;

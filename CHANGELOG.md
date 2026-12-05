@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A pi Agent / Skill screen to view, search, download, upload, and delete skills and prompt templates (Commands tab), with marks on items pi does not load and on skills whose names collide.
 - A pi Plugin screen to install, uninstall, enable, and disable pi packages (npm, Git, and local folders) and local extensions, with marks on extensions pi does not load. Disabled packages return to their original place in the list when enabled again.
 - A pi Settings screen to edit pi's settings (75 items), external commands, custom providers and models (models.json, hidden until revealed), and context and system prompt files, showing which ones pi uses.
+- A pi Cleanup screen to delete pi sessions by working folder (asking before deleting ones that may be in use), project trust records, the temporary package cache, saved model lists, logs, and crash records. Log contents are never shown.
 
 ### Fixed
 

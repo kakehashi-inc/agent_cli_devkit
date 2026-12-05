@@ -5,6 +5,7 @@ export default {
         assets: 'pi Agent・Skill 管理',
         plugins: 'pi プラグイン管理',
         settings: 'pi 設定',
+        cleanup: 'pi クリーンアップ',
     },
     noEnvironment:
         'pi が見つかりません。pi coding agent を導入して一度起動し、~/.pi/agent を作成してから、「再取得」を押してください。',
@@ -14,6 +15,8 @@ export default {
         assetsDesc: 'pi のスキルとプロンプトテンプレート（コマンド）を管理します。',
         pluginsDesc: 'npm・Git・ローカルの pi パッケージと、~/.pi/agent/extensions のローカルの拡張を管理します。',
         settingsDesc: 'pi の設定、外部コマンド、指示ファイルを編集します。',
+        cleanupDesc:
+            'pi のセッション、信頼の記録、一時パッケージのキャッシュ、モデルの一覧の保存、ログ、クラッシュの記録を選択削除します。',
     },
     mcp: {
         title: 'pi MCP 管理',
@@ -559,6 +562,66 @@ export default {
             warningsAnthropicExtraUsage: {
                 label: 'Anthropic の追加利用の警告（warnings.anthropicExtraUsage）',
                 desc: 'Anthropic のサブスクリプションの認証で、有料の追加利用になるおそれがあるときに警告します。',
+            },
+        },
+    },
+    cleanup: {
+        title: 'pi クリーンアップ',
+        description:
+            'pi のセッション、プロジェクトの信頼の記録、一時パッケージのキャッシュ、モデルの一覧の保存、ログ、クラッシュの記録を削除します。セッションは既定の保存先 ~/.pi/agent/sessions だけを扱い、settings.json の sessionDir などで指定した別の場所は扱いません。ログの中身は表示しません。',
+        wslSection: 'WSL: {{distro}}',
+        noCandidates: '削除候補はありません',
+        name: '項目',
+        descriptionColumn: '説明',
+        files: 'ファイル数',
+        size: 'サイズ',
+        deleteSelected: '選択済みを削除',
+        confirmTitle: 'クリーンアップの確認',
+        confirmBody: '選択した {{count}} 件を削除します。この操作は元に戻せません。',
+        cancel: 'キャンセル',
+        deleteSuccess: 'クリーンアップが完了しました',
+        deleteError: 'クリーンアップに失敗しました',
+        confirmWarning: {
+            sessions:
+                '選択したパスのセッションを削除します。/resume や --continue で開けなくなり、そこから分岐したセッションは分岐元とのつながりを失います。実行中の pi のセッションを削除すると、pi はその後の会話を保存できないか、開けないファイルに書きます。',
+            trustRecords:
+                '記録を削除したフォルダーは、pi が最も近い親フォルダーの記録で信頼するかを決めます。親フォルダーが「信頼する」の場合、「信頼しない」の記録を削除するとそのフォルダーは確認なしに信頼されます。親フォルダーにも記録が無ければ settings.json の defaultProjectTrust に従い、既定では、プロジェクトの設定やリソースがあるフォルダーで次回信頼の確認が表示されます。',
+        },
+        notice: {
+            sessionDir:
+                'settings.json の sessionDir（{{path}}）により、pi は新しいセッションをその場所に保存します。この行は既定の保存先 ~/.pi/agent/sessions のセッションだけを扱います。',
+        },
+        item: {
+            sessions: {
+                label: 'sessions',
+                desc: 'セッション（会話の記録）。各セッションファイルの先頭に記録された作業ディレクトリのパスごとにまとめます。パスを読めないファイルと中身の無いフォルダーは、フォルダーごとのパス不明の行です。',
+            },
+            'trust-records': {
+                label: '信頼の記録（trust.json）',
+                desc: 'プロジェクトのフォルダーを信頼するか（/trust や信頼の確認での回答）の記録。',
+            },
+            'tmp-extensions': {
+                label: 'tmp/extensions',
+                desc: '-e で指定した一時パッケージのキャッシュ。npm は全パッケージで 1 つ、Git は取得元のホストごと。次に -e で指定したときに取得し直します。',
+            },
+            'models-store': {
+                label: 'models-store.json',
+                desc: 'pi.dev などから取得したプロバイダーごとのモデルの一覧の保存。次の取得までは pi に同梱の一覧を使います（オフラインでは取得できません）。',
+            },
+            'mcp-log': { label: 'mcp.log', desc: 'MCP サーバーが送ったログ。' },
+            'mcp-log-old': { label: 'mcp.log.1', desc: '5 MB を超えたときに移した 1 世代前の MCP サーバーのログ。' },
+            'debug-log': {
+                label: 'pi-debug.log',
+                desc: '/debug の出力。画面の描画行と、その時点のセッションの全メッセージを含みます。',
+            },
+            'tui-crash-log': {
+                label: 'pi-tui-crash.log',
+                desc: '画面の幅を超えた行で描画が止まったときの記録。画面の全描画行（会話の内容）を含みます。',
+            },
+            'tui-debug-log': { label: 'pi-tui-debug.log', desc: 'PI_TUI_DEBUG_REDRAW=1 のときの再描画の記録。' },
+            crashes: {
+                label: 'crashes.json',
+                desc: '直近 5 件のクラッシュの記録（スタック、作業ディレクトリ、セッションファイルのパス）。削除すると次回の起動でクラッシュを知らせません。',
             },
         },
     },

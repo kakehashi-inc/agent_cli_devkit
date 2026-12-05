@@ -5,6 +5,7 @@ export default {
         assets: 'pi Agent / Skill Management',
         plugins: 'pi Plugin Manager',
         settings: 'pi Settings',
+        cleanup: 'pi Cleanup',
     },
     noEnvironment:
         'pi was not found. Install the pi coding agent and run it once so that ~/.pi/agent exists, then press Refresh.',
@@ -14,6 +15,8 @@ export default {
         assetsDesc: 'Manage pi skills and prompt templates (commands).',
         pluginsDesc: 'Manage npm, Git, and local pi packages, and the local extensions in ~/.pi/agent/extensions.',
         settingsDesc: 'Edit pi settings, external commands, and instruction files.',
+        cleanupDesc:
+            'Remove selected pi sessions, trust records, temporary package cache, saved model lists, logs, and crash records.',
     },
     mcp: {
         title: 'pi MCP Management',
@@ -562,6 +565,69 @@ export default {
             warningsAnthropicExtraUsage: {
                 label: 'Anthropic extra usage warning (warnings.anthropicExtraUsage)',
                 desc: 'Warns when Anthropic subscription authentication may use paid extra usage.',
+            },
+        },
+    },
+    cleanup: {
+        title: 'pi Cleanup',
+        description:
+            'Delete pi sessions, project trust records, the temporary package cache, saved model lists, logs, and crash records. Sessions are handled only in the default location ~/.pi/agent/sessions; another location set with sessionDir in settings.json or elsewhere is not handled. Log contents are not shown.',
+        wslSection: 'WSL: {{distro}}',
+        noCandidates: 'No cleanup targets found',
+        name: 'Item',
+        descriptionColumn: 'Description',
+        files: 'Files',
+        size: 'Size',
+        deleteSelected: 'Delete selected',
+        confirmTitle: 'Confirm cleanup',
+        confirmBody: 'Delete {{count}} selected item(s). This cannot be undone.',
+        cancel: 'Cancel',
+        deleteSuccess: 'Cleanup completed',
+        deleteError: 'Cleanup failed',
+        confirmWarning: {
+            sessions:
+                'Deletes the sessions of the selected paths. They can no longer be opened with /resume or --continue, and sessions forked from them lose their link to the original. If you delete the session of a running pi, pi cannot save the rest of the conversation or writes it to a file that cannot be opened.',
+            trustRecords:
+                'For a folder whose record is deleted, pi decides trust from the record of the nearest parent folder. If a parent folder is trusted, deleting a "do not trust" record makes the folder trusted without asking. If no parent folder has a record either, pi follows defaultProjectTrust in settings.json; by default, it asks again next time in folders that have project settings or resources.',
+        },
+        notice: {
+            sessionDir:
+                'sessionDir in settings.json ({{path}}) makes pi save new sessions in that location. This row handles only the sessions in the default location ~/.pi/agent/sessions.',
+        },
+        item: {
+            sessions: {
+                label: 'sessions',
+                desc: 'Sessions (conversation records), grouped by the working directory path recorded at the start of each session file. Files whose path cannot be read and empty folders are path-unknown rows, one per folder.',
+            },
+            'trust-records': {
+                label: 'Trust records (trust.json)',
+                desc: 'Records of whether to trust project folders (answers to /trust and the trust prompt).',
+            },
+            'tmp-extensions': {
+                label: 'tmp/extensions',
+                desc: 'Cache of temporary packages given with -e: one for all npm packages and one per Git host. They are fetched again the next time they are given with -e.',
+            },
+            'models-store': {
+                label: 'models-store.json',
+                desc: 'Saved model lists per provider fetched from pi.dev and others. Until the next fetch, pi uses the lists bundled with it (fetching is not possible offline).',
+            },
+            'mcp-log': { label: 'mcp.log', desc: 'Log messages sent by MCP servers.' },
+            'mcp-log-old': {
+                label: 'mcp.log.1',
+                desc: 'The previous MCP server log, moved aside when it grew past 5 MB.',
+            },
+            'debug-log': {
+                label: 'pi-debug.log',
+                desc: 'Output of /debug, including the rendered screen lines and all messages of the session at that time.',
+            },
+            'tui-crash-log': {
+                label: 'pi-tui-crash.log',
+                desc: 'Record written when rendering stopped on a line wider than the screen, including all rendered lines (conversation content).',
+            },
+            'tui-debug-log': { label: 'pi-tui-debug.log', desc: 'Redraw records written when PI_TUI_DEBUG_REDRAW=1.' },
+            crashes: {
+                label: 'crashes.json',
+                desc: 'The last 5 crash records (stack, working directory, and session file path). After deletion, pi does not report the crashes at the next start.',
             },
         },
     },

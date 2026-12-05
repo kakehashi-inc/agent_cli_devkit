@@ -1,10 +1,12 @@
 import {
+    CleaningServices as CleanupIcon,
     Extension as PluginIcon,
     Hub as HubIcon,
     Settings as SettingsIcon,
     SmartToy as AssetIcon,
 } from '@mui/icons-material';
 import { AssetManagerView } from '../../components/agent/AssetManagerView';
+import { CleanupManagerView } from '../../components/agent/CleanupManagerView';
 import { McpManagerView } from '../../components/agent/McpManagerView';
 import { SettingsManagerView } from '../../components/agent/SettingsManagerView';
 import { PluginManagerView } from '../../components/plugins/PluginManagerView';
@@ -84,6 +86,15 @@ export const piModule: AgentModule = {
             Icon: SettingsIcon,
             color: '#8a6df0',
             element: <SettingsManagerView agentId='pi' api={api.settings} profileApi={api.profile} />,
+        },
+        {
+            path: '/pi/cleanup',
+            titleKey: 'pi.cleanup.title',
+            navKey: 'pi.nav.cleanup',
+            descKey: 'pi.dashboard.cleanupDesc',
+            Icon: CleanupIcon,
+            color: '#3aa675',
+            element: <CleanupManagerView agentId='pi' api={api.cleanup} />,
         },
     ],
 };

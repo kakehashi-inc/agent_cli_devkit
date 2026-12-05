@@ -1,12 +1,13 @@
 import { ipcRenderer } from 'electron';
 import {
     PI_ASSET_CHANNELS,
+    PI_CLEANUP_CHANNELS,
     PI_MCP_CHANNELS,
     PI_PLUGIN_CHANNELS,
     PI_SETTINGS_CHANNELS,
 } from '../../shared/agents/pi/constants';
 import type { PiIpcApi } from '../../shared/agents/pi/ipc';
-import type { AssetKind, PiEnvironment, SettingsValues } from '../../shared/agents/pi/types';
+import type { AssetKind, CleanupSelection, PiEnvironment, SettingsValues } from '../../shared/agents/pi/types';
 import { profileChannels } from '../../shared/agents/profile/channels';
 import { createProfileApi } from './profileApi';
 
@@ -43,6 +44,12 @@ export const piApi: PiIpcApi = {
         setEnabled: (env, id, enabled) => ipcRenderer.invoke(PI_PLUGIN_CHANNELS.SET_ENABLED, env, id, enabled),
         addMarketplace: (env, source) => ipcRenderer.invoke(PI_PLUGIN_CHANNELS.ADD_MARKETPLACE, env, source),
         removeMarketplace: (env, name) => ipcRenderer.invoke(PI_PLUGIN_CHANNELS.REMOVE_MARKETPLACE, env, name),
+    },
+    cleanup: {
+        getEnvironments: refresh => ipcRenderer.invoke(PI_CLEANUP_CHANNELS.GET_ENVIRONMENTS, refresh),
+        scan: env => ipcRenderer.invoke(PI_CLEANUP_CHANNELS.SCAN, env),
+        delete: (env: PiEnvironment, selection: CleanupSelection) =>
+            ipcRenderer.invoke(PI_CLEANUP_CHANNELS.DELETE, env, selection),
     },
     settings: {
         getEnvironments: refresh => ipcRenderer.invoke(PI_SETTINGS_CHANNELS.GET_ENVIRONMENTS, refresh),

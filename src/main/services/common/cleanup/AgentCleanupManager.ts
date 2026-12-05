@@ -49,7 +49,7 @@ interface Options {
     handlers?: Record<string, CleanupHandler>;
     // 候補キーごとの削除後の処理。resolvers と handlers を指定した候補には使わない。
     afterDelete?: Record<string, CleanupAfterDelete>;
-    // 候補キーごとの、環境によって行に添える注記を返す処理。
+    // 候補キーごとの、環境によって行に添える注記を返す処理。この環境で使えない候補（blocked）には使わない。
     notices?: Record<string, (env: AgentEnvironment) => Promise<CleanupBlock | null>>;
 }
 
@@ -133,8 +133,9 @@ export class AgentCleanupManager {
         return toResolvedCandidate(spec, await listHandled(handler, spec.key, env));
     }
 
-    /** 候補に環境によって添える注記を反映する。 */
+    /** 候補に環境によって添える注記を反映する。この環境で使えない候補は使えない理由の注記のままにする。 */
     private async withNotice(candidate: CleanupCandidate, env: AgentEnvironment): Promise<CleanupCandidate> {
+        if (candidate.blocked) return candidate;
         const notice = await this.options.notices?.[candidate.key]?.(env);
         return notice ? { ...candidate, ...notice } : candidate;
     }
@@ -147,12 +148,13 @@ export class AgentCleanupManager {
         for (const spec of this.options.candidates) {
             const handler = this.handlerFor(spec);
             if (handler) {
-                candidates.push(await this.scanHandled(spec, handler, env));
+                candidates.push(await this.withNotice(await this.scanHandled(spec, handler, env), env));
                 continue;
             }
             const resolver = this.resolverFor(spec);
             if (resolver) {
-                candidates.push(toResolvedCandidate(spec, await resolveChildren(resolver, probe, spec.key, env)));
+                const resolved = toResolvedCandidate(spec, await resolveChildren(resolver, probe, spec.key, env));
+                candidates.push(await this.withNotice(resolved, env));
                 continue;
             }
             const rel = this.rel(spec);

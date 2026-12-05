@@ -2,6 +2,8 @@ import type {
     AssetKind,
     AssetListReport,
     AssetOpResult,
+    CleanupEnvReport,
+    CleanupSelection,
     MCPServers,
     PiEnvironment,
     PiMcpEnvInfo,
@@ -47,6 +49,11 @@ export interface PiIpcApi {
         setEnabled(env: PiEnvironment, id: string, enabled: boolean): Promise<PluginOpResult>;
         addMarketplace(env: PiEnvironment, source: string): Promise<PluginOpResult>;
         removeMarketplace(env: PiEnvironment, name: string): Promise<PluginOpResult>;
+    };
+    cleanup: {
+        getEnvironments(refresh?: boolean): Promise<{ env: PiEnvironment; label: string }[]>;
+        scan(env: PiEnvironment): Promise<CleanupEnvReport>;
+        delete(env: PiEnvironment, selection: CleanupSelection): Promise<CleanupEnvReport>;
     };
     settings: {
         getEnvironments(refresh?: boolean): Promise<{ env: PiEnvironment; label: string }[]>;
