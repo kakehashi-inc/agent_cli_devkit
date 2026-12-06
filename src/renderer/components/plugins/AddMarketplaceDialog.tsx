@@ -75,7 +75,7 @@ export const AddMarketplaceDialog: React.FC<Props> = ({ api, env, capabilities, 
                 onNotify(t('pluginManager.addMarketSuccess'), 'success');
                 onClose(true);
             } else {
-                setErrorDetail(formatPluginMessage(t, result.message));
+                setErrorDetail(formatPluginMessage(t, result.message, result.messageParams));
                 onNotify(t('pluginManager.addMarketError'), 'error');
             }
         } catch (error) {

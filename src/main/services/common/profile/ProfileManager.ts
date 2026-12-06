@@ -55,7 +55,7 @@ import {
 import { codeOf, revisionOf, withBom, type ListedEntry, type ListedTree, type StrictRead } from '../fs/atomicFile';
 import { HomeFs } from '../wsl/HomeFs';
 import type { WslDetector } from '../wsl/WslDetector';
-import { FileCollectionManager, isLoadedEntry } from './FileCollectionManager';
+import { FileCollectionManager, isLoadedEntry, type CollectionLoadRule } from './FileCollectionManager';
 import {
     additionInfoOf,
     applyHookEntryChange,
@@ -114,6 +114,8 @@ class ProfileEditFailure extends Error {
 interface DocSnapshot {
     rel: string;
     format: ProfileDocFormat;
+    // 厳密な JSON として読み書きする文書（文書の定義の strict）。
+    strict: boolean;
     text: string;
     read: StrictRead;
     hadBom: boolean;
@@ -179,6 +181,15 @@ interface FixedFileTarget {
     variants: string[];
 }
 
+/** 固定ファイルの組の各行の実ファイルと読み取り結果。listings は解決に使ったディレクトリの一覧。 */
+interface FixedSetState {
+    listings: Map<string, Promise<ListedTree>>;
+    targets: FixedFileTarget[];
+    reads: Map<string, StrictRead>;
+}
+
+const MISSING_READ: StrictRead = { kind: 'missing' };
+
 const textRevision = (text: string) => revisionOf(Buffer.from(text, 'utf8'));
 
 function dirOf(rel: string): string {
@@ -223,6 +234,19 @@ function parseJsonDocument(text: string): Record<string, unknown> {
 
 function isPlainTable(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * BOM を除いた本文が、厳密な JSON のオブジェクトとして読めるか。BOM も無い 0 文字の本文は空の文書として読める。
+ * BOM だけ・空白だけの本文、コメントや末尾のカンマを含む本文、オブジェクト以外のルートは読めない。
+ */
+function isStrictJsonObject(text: string, hadBom: boolean): boolean {
+    if (text.length === 0) return !hadBom;
+    try {
+        return isPlainTable(JSON.parse(text));
+    } catch {
+        return false;
+    }
 }
 
 /** path の途中にオブジェクト以外の値があるか。 */
@@ -433,12 +457,14 @@ export class ProfileManager {
     constructor(
         private readonly detector: WslDetector,
         private readonly spec: AgentProfileSpec,
-        private readonly resolveDoc?: ProfileDocResolver
+        private readonly resolveDoc?: ProfileDocResolver,
+        // ファイル一覧の loadRule の名前ごとの判定処理。
+        loadRules: Readonly<Record<string, CollectionLoadRule>> = {}
     ) {
         for (const tab of [...spec.settingsTabs, ...spec.assetTabs]) {
             for (const section of tab.sections) this.sections.set(section.id, section);
         }
-        this.collections = new FileCollectionManager(detector, spec.agentId);
+        this.collections = new FileCollectionManager(detector, spec.agentId, loadRules);
     }
 
     getSpec(): AgentProfileSpec {
@@ -458,23 +484,35 @@ export class ProfileManager {
         return section?.kind === kind ? (section as Extract<ProfileSectionSpec, { kind: K }>) : null;
     }
 
-    /** 文書の相対パスと形式を決める。 */
-    private async docOf(fs: HomeFs, docId: string): Promise<{ rel: string; format: ProfileDocFormat }> {
+    /** 文書の相対パスと形式、厳密な JSON として読むかを決める。 */
+    private async docOf(
+        fs: HomeFs,
+        docId: string
+    ): Promise<{ rel: string; format: ProfileDocFormat; strict: boolean }> {
         const ref = Object.hasOwn(this.spec.docs, docId) ? this.spec.docs[docId] : undefined;
         if (!ref) throw new ProfileEditFailure('unavailable');
-        if ('rel' in ref) return { rel: ref.rel, format: ref.format };
+        const strict = ref.format === 'json' && ref.strict === true;
+        if ('rel' in ref) return { rel: ref.rel, format: ref.format, strict };
         if (!this.resolveDoc) throw new ProfileEditFailure('unavailable');
-        return { rel: await this.resolveDoc(fs, ref.resolver), format: ref.format };
+        return { rel: await this.resolveDoc(fs, ref.resolver), format: ref.format, strict };
     }
 
-    /** 文書を読む。編集できない読み取り結果は失敗にする。 */
+    /** 文書を値の読み書きのために読む。編集できない読み取り結果と、厳密な JSON として読めない strict の文書は失敗にする。 */
     private async snapshotOf(fs: HomeFs, docId: string): Promise<DocSnapshot> {
-        const { rel, format } = await this.docOf(fs, docId);
-        return this.snapshotOfFile(fs, rel, format);
+        const { rel, format, strict } = await this.docOf(fs, docId);
+        return this.snapshotOfFile(fs, rel, format, strict);
     }
 
-    /** ファイルを文書として読む。編集できない読み取り結果は失敗にする。 */
-    private async snapshotOfFile(fs: HomeFs, rel: string, format: ProfileDocFormat): Promise<DocSnapshot> {
+    /**
+     * ファイルを文書として読む。編集できない読み取り結果は失敗にする。
+     * strict なら、厳密な JSON として読めない内容を invalid-existing の失敗にする。
+     */
+    private async snapshotOfFile(
+        fs: HomeFs,
+        rel: string,
+        format: ProfileDocFormat,
+        strict = false
+    ): Promise<DocSnapshot> {
         const read = await fs.readTextStrict(rel);
         const blocked = readFailure(read);
         if (blocked && !blocked.ok) {
@@ -482,12 +520,16 @@ export class ProfileManager {
             throw new ProfileEditFailure(message, 'detail' in blocked ? blocked.detail : undefined);
         }
         const ok = read.kind === 'ok' ? read : null;
+        const text = ok?.text ?? '';
+        const hadBom = ok?.hadBom ?? false;
+        if (strict && !isStrictJsonObject(text, hadBom)) throw new ProfileEditFailure('invalid-existing');
         return {
             rel,
             format,
+            strict,
             read,
-            text: ok?.text ?? '',
-            hadBom: ok?.hadBom ?? false,
+            text,
+            hadBom,
             fileRevision: ok?.revision ?? MISSING_REVISION,
         };
     }
@@ -495,7 +537,8 @@ export class ProfileManager {
     /**
      * 文書の最新の内容へ編集を適用して書き込む。読み取りの後に書き込みの前でファイルが変わっていたら、1 回だけ読み直す。
      * build は本文の検証と編集を行い、DocEdit か保存の結果（失敗）を返す。
-     * 内容が変わる編集では、CLI が読めない可能性のある文書の警告を加える。
+     * 内容が変わる編集では、CLI が読めない可能性のある文書の警告を加える。strict の文書は、編集の結果が厳密な JSON として
+     * 読めなければ verify-failed にして書かない。
      */
     private async applyDocEdit(
         fs: HomeFs,
@@ -517,6 +560,10 @@ export class ProfileManager {
             const snapshot = await load();
             const edit = build(snapshot);
             if ('ok' in edit) return edit;
+            const nextBom = bomAfterSave(snapshot.rel, snapshot.hadBom);
+            if (snapshot.strict && edit.next !== snapshot.text && !isStrictJsonObject(edit.next, nextBom)) {
+                throw new ProfileEditFailure('verify-failed');
+            }
             const warnings =
                 edit.next === snapshot.text ? edit.warnings : [...edit.warnings, ...strictDocWarnings(snapshot)];
             if ((warnings.length > 0 || edit.confirmAlways) && !confirmedWarnings) {
@@ -526,11 +573,9 @@ export class ProfileManager {
             if (edit.next === snapshot.text) {
                 return { ok: true, revision: edit.revisionOf?.(edit.next) ?? snapshot.fileRevision, ...notes };
             }
-            const write = await fs.writeTextAtomic(
-                snapshot.rel,
-                withBom(edit.next, bomAfterSave(snapshot.rel, snapshot.hadBom)),
-                { expectedRevision: snapshot.fileRevision }
-            );
+            const write = await fs.writeTextAtomic(snapshot.rel, withBom(edit.next, nextBom), {
+                expectedRevision: snapshot.fileRevision,
+            });
             if (write.kind === 'ok') {
                 return { ok: true, revision: edit.revisionOf?.(edit.next) ?? write.revision, ...notes };
             }
@@ -661,8 +706,11 @@ export class ProfileManager {
         const { rel, format } = await this.docOf(fs, section.doc);
         const displayPath = await fs.displayPath(rel);
         try {
-            const snapshot = await this.snapshotOf(fs, section.doc);
             const whole = section.path === null;
+            // ファイル全体の編集は、読めない内容も直せるように本文を解釈せずに読む。
+            const snapshot = whole
+                ? await this.snapshotOfFile(fs, rel, format)
+                : await this.snapshotOf(fs, section.doc);
             const scope = whole
                 ? { present: snapshot.read.kind === 'ok', text: snapshot.text, normalized: false }
                 : readScopeOf(section, format, snapshot.text);
@@ -933,11 +981,18 @@ export class ProfileManager {
     // 固定ファイル
     // ------------------------------------------------------------
 
-    /** 固定ファイルの実ファイルを、ディレクトリの一覧から解決する。listings を渡すと同じディレクトリの一覧を使い回す。 */
+    /**
+     * 固定ファイルの実ファイルを、ディレクトリの一覧から解決する。listings を渡すと同じディレクトリの一覧を使い回す。
+     * removedRel を渡すと、そのファイルが削除された後の実ファイルを解決する。
+     * exactNames の section は exactFixedTarget で決める。それ以外は、正式名のファイルが無ければ大文字小文字だけ違う
+     * ファイルのうち名前順で先頭のものを実ファイルにする。
+     */
     private async resolveFixedFile(
         fs: HomeFs,
+        section: FixedFileSetSectionSpec,
         file: FixedFileSpec,
-        listings: Map<string, Promise<ListedTree>> = new Map()
+        listings: Map<string, Promise<ListedTree>> = new Map(),
+        removedRel?: string
     ): Promise<FixedFileTarget> {
         const dir = dirOf(file.rel);
         const base = baseOf(file.rel);
@@ -949,8 +1004,14 @@ export class ProfileManager {
         const listing = await pending;
         if (listing.kind !== 'ok') return { realRel: file.rel, variants: [] };
         const sameName = listing.entries.filter(
-            entry => entry.kind !== 'dir' && entry.name.toLowerCase() === base.toLowerCase()
+            entry =>
+                entry.kind !== 'dir' &&
+                entry.name.toLowerCase() === base.toLowerCase() &&
+                joinRel(dir, entry.name) !== removedRel
         );
+        if (section.exactNames) {
+            return this.exactFixedTarget(fs, dir, [base, ...(file.caseVariants ?? [])], sameName, removedRel);
+        }
         const others = sameName
             .filter(entry => entry.name !== base)
             .map(entry => entry.name)
@@ -961,11 +1022,56 @@ export class ProfileManager {
         return { realRel: joinRel(dir, others[0]), variants: others.slice(1) };
     }
 
-    /** 固定ファイルの一覧。実ファイルの名前の違い、同じ実体、有効なファイルを判定する。 */
-    private async readFixedSet(fs: HomeFs, section: FixedFileSetSectionSpec): Promise<ProfileSectionData> {
+    /**
+     * names の名前（読む順）のファイルだけを実ファイルの候補にし、CLI と同じく最初に存在する通常のファイル（リンク先を
+     * 含む）を実ファイルにする。通常のファイルが無ければ、表示のために最初に存在するもの（リンク切れなど）を実ファイルにする。
+     * 一覧に名前どおりのものが無く大文字小文字だけ違うもの（sameName）があれば、OS がその名前で開けるか（大文字小文字を
+     * 区別しないファイルシステム）で決める。削除された後として解決する removedRel の名前は開けないものとする。
+     * どれも無ければ names の先頭を未作成の実ファイルにする。
+     */
+    private async exactFixedTarget(
+        fs: HomeFs,
+        dir: string,
+        names: string[],
+        sameName: ListedEntry[],
+        removedRel?: string
+    ): Promise<FixedFileTarget> {
+        const found: ListedEntry[] = [];
+        for (const name of names) {
+            const exact = sameName.find(entry => entry.name === name);
+            if (exact) {
+                found.push(exact);
+                continue;
+            }
+            const folded = sameName.find(entry => entry.name.toLowerCase() === name.toLowerCase());
+            const rel = joinRel(dir, name);
+            if (folded && rel !== removedRel && (await fs.exists(rel))) found.push(folded);
+        }
+        const realName = (found.find(entry => entry.kind === 'file') ?? found[0])?.name ?? names[0];
+        const variants = sameName
+            .filter(entry => entry.name !== realName)
+            .map(entry => entry.name)
+            .sort();
+        return { realRel: joinRel(dir, realName), variants };
+    }
+
+    /** 固定ファイルの組の各行の実ファイルを解決して読む。 */
+    private async fixedSetState(fs: HomeFs, section: FixedFileSetSectionSpec): Promise<FixedSetState> {
         const listings = new Map<string, Promise<ListedTree>>();
-        const targets = await Promise.all(section.files.map(file => this.resolveFixedFile(fs, file, listings)));
+        const targets = await Promise.all(
+            section.files.map(file => this.resolveFixedFile(fs, section, file, listings))
+        );
         const reads = await fs.readTextStrictMany(targets.map(target => target.realRel));
+        return { listings, targets, reads };
+    }
+
+    /**
+     * 固定ファイルの一覧。実ファイルの名前の違い、同じ実体、有効なファイルを判定する。先頭の 1 つだけが有効になる
+     * section では、有効な行に、その実ファイルを削除すると有効になるファイルの名前を添える。
+     */
+    private async readFixedSet(fs: HomeFs, section: FixedFileSetSectionSpec): Promise<ProfileSectionData> {
+        const state = await this.fixedSetState(fs, section);
+        const { targets, reads } = state;
         const rows = await Promise.all(
             section.files.map((file, index) =>
                 this.fixedRow(fs, file, targets[index], reads.get(targets[index].realRel) as StrictRead)
@@ -973,7 +1079,59 @@ export class ProfileManager {
         );
         applyFixedEffective(section, rows, targets, reads);
         if (section.aggregateByIdentity) applyFixedAliases(rows, targets, reads);
+        const effectiveIndex = isFirstOnly(section) ? rows.findIndex(row => row.effective) : -1;
+        if (effectiveIndex !== -1) {
+            const next = await this.effectiveAfterDelete(fs, section, state, effectiveIndex);
+            if (next !== null) rows[effectiveIndex].nextEffectiveName = next;
+        }
         return { kind: 'fixedFileSet', files: rows };
+    }
+
+    /**
+     * 先頭の 1 つだけが有効になる section で、index の行の実ファイルを削除したときに有効になるファイルの名前を返す。
+     * 削除するファイルを除いて実ファイルを解決し直すので、同じ行の大文字小文字だけ違う別のファイルのこともある。
+     * 削除するファイルがリンクでなければ、同じ実体を指すリンクはリンク切れになるものとする。
+     * 何も有効にならないか、読めないファイルがあって判定できなければ null。
+     */
+    private async effectiveAfterDelete(
+        fs: HomeFs,
+        section: FixedFileSetSectionSpec,
+        state: FixedSetState,
+        index: number
+    ): Promise<string | null> {
+        const removedRel = state.targets[index].realRel;
+        const removed = state.reads.get(removedRel);
+        const goneIdentity = removed?.kind === 'ok' && !removed.isLink ? removed.identity : null;
+        // 削除するファイルと大文字小文字だけ違う名前の行だけ、実ファイルが変わり得る。
+        const targets = await Promise.all(
+            section.files.map((file, i) =>
+                file.rel.toLowerCase() === removedRel.toLowerCase()
+                    ? this.resolveFixedFile(fs, section, file, state.listings, removedRel)
+                    : state.targets[i]
+            )
+        );
+        // 解決し直した実ファイルは、一覧に名前どおりにあるものだけを読む（無いものは未作成）。
+        const listing = await state.listings.get(dirOf(removedRel));
+        const listed = new Set(listing?.kind === 'ok' ? listing.entries.map(entry => entry.name) : []);
+        const changed = targets.flatMap((target, i) =>
+            target.realRel !== removedRel &&
+            target.realRel !== state.targets[i].realRel &&
+            listed.has(baseOf(target.realRel))
+                ? [target.realRel]
+                : []
+        );
+        const fresh = changed.length > 0 ? await fs.readTextStrictMany(changed) : new Map<string, StrictRead>();
+        const after = targets.map((target, i): StrictRead | undefined => {
+            if (target.realRel === removedRel) return MISSING_READ;
+            const read =
+                target.realRel === state.targets[i].realRel
+                    ? state.reads.get(target.realRel)
+                    : (fresh.get(target.realRel) ?? MISSING_READ);
+            if (read?.kind === 'ok' && read.isLink && read.identity === goneIdentity) return MISSING_READ;
+            return read;
+        });
+        const next = firstEffectiveIndex(section, after);
+        return next === -1 ? null : baseOf(targets[next].realRel);
     }
 
     private async fixedRow(
@@ -1010,7 +1168,7 @@ export class ProfileManager {
         if (!found) return { state: 'error', code: 'invalid-input', displayPath: '' };
         try {
             const fs = this.fsFor(env);
-            const target = await this.resolveFixedFile(fs, found.file);
+            const target = await this.resolveFixedFile(fs, found.section, found.file);
             return toFileData(await fs.readTextStrict(target.realRel), await fs.displayPath(target.realRel));
         } catch (error) {
             return { state: 'error', code: codeOf(error, 'EUNKNOWN'), displayPath: '' };
@@ -1037,8 +1195,8 @@ export class ProfileManager {
         if (text.trim() === '') return { ok: false, message: 'empty-content' };
         try {
             const fs = this.fsFor(env);
-            const target = await this.resolveFixedFile(fs, found.file);
-            const renameOrder = await this.renameChangesLoadOrder(fs, found.file, target);
+            const target = await this.resolveFixedFile(fs, found.section, found.file);
+            const renameOrder = await this.renameChangesLoadOrder(fs, found.section, found.file, target);
             if (renameOrder && !confirmedWarnings) {
                 return { ok: false, message: 'needs-confirmation', warnings: ['rename-changes-load-order'] };
             }
@@ -1049,7 +1207,7 @@ export class ProfileManager {
                 check: () => ({ warnings: renameOrder ? ['rename-changes-load-order'] : [] }),
             });
             if (!saved.ok) return saved;
-            const renamed = await this.ensureCanonicalName(fs, found.file);
+            const renamed = await this.ensureCanonicalName(fs, found.file, target);
             if (renamed) return saved;
             return { ...saved, warnings: [...(saved.warnings ?? []), 'canonical-rename-failed'] };
         } catch (error) {
@@ -1057,25 +1215,33 @@ export class ProfileManager {
         }
     }
 
-    /** 大文字小文字を区別するファイルシステムで実ファイルが正式名と違うか。改名すると読み込み順が変わる。 */
-    private async renameChangesLoadOrder(fs: HomeFs, file: FixedFileSpec, target: FixedFileTarget): Promise<boolean> {
-        if (target.realRel === file.rel) return false;
+    /**
+     * 大文字小文字を区別するファイルシステムで実ファイルが正式名と違うか。改名すると読み込み順が変わる。
+     * exactNames の section の実ファイルは CLI が正式名の代わりに読む名前なので、改名しても読み込み順は変わらない。
+     */
+    private async renameChangesLoadOrder(
+        fs: HomeFs,
+        section: FixedFileSetSectionSpec,
+        file: FixedFileSpec,
+        target: FixedFileTarget
+    ): Promise<boolean> {
+        if (section.exactNames || target.realRel === file.rel) return false;
         return (await fs.readTextStrict(file.rel)).kind === 'missing';
     }
 
     /**
-     * 実ファイルの名前を正式名に揃え、ディレクトリの一覧で確かめる。揃っていれば true。
+     * 実ファイル（target）の名前を正式名に揃え、ディレクトリの一覧で確かめる。揃っていれば true。
      * 別の実体が正式名で既にあるときは改名しない。
      */
-    private async ensureCanonicalName(fs: HomeFs, file: FixedFileSpec): Promise<boolean> {
+    private async ensureCanonicalName(fs: HomeFs, file: FixedFileSpec, target: FixedFileTarget): Promise<boolean> {
         const dir = dirOf(file.rel);
         const base = baseOf(file.rel);
         const before = await fs.listEntries(dir);
         if (before.kind !== 'ok') return false;
         if (before.entries.some(entry => entry.name === base)) return true;
-        const actual = before.entries.find(entry => entry.name.toLowerCase() === base.toLowerCase());
-        if (!actual) return false;
-        const renamed = await fs.renameViaTemp(joinRel(dir, actual.name), file.rel);
+        const actual = baseOf(target.realRel);
+        if (!before.entries.some(entry => entry.name === actual)) return false;
+        const renamed = await fs.renameViaTemp(target.realRel, file.rel);
         if (renamed.kind !== 'ok') return false;
         const after = await fs.listEntries(dir);
         return after.kind === 'ok' && after.entries.some(entry => entry.name === base);
@@ -1096,7 +1262,7 @@ export class ProfileManager {
         if (!found || typeof baseRevision !== 'string') return { ok: false, message: 'invalid-input' };
         try {
             const fs = this.fsFor(env);
-            const target = await this.resolveFixedFile(fs, found.file);
+            const target = await this.resolveFixedFile(fs, found.section, found.file);
             const warnings = await this.fixedDeleteWarnings(fs, found.section, found.file, target);
             if (warnings.length > 0 && !confirmedWarnings) {
                 return { ok: false, message: 'needs-confirmation', warnings };
@@ -1126,27 +1292,17 @@ export class ProfileManager {
         const read = await fs.readTextStrict(target.realRel);
         if (read.kind === 'dangling-link' || (read.kind === 'ok' && read.isLink)) warnings.push('delete-link-only');
         if (section.sharedWarningKey) warnings.push('delete-shared-file');
-        if (section.effective === 'firstNonEmpty') {
-            const next = await this.nextEffectiveKey(fs, section, file);
-            if (next) warnings.push(`delete-effective-moves:${next}`);
+        if (isFirstOnly(section)) {
+            const state = await this.fixedSetState(fs, section);
+            const index = section.files.indexOf(file);
+            const effective = firstEffectiveIndex(
+                section,
+                state.targets.map(item => state.reads.get(item.realRel))
+            );
+            const next = effective === index ? await this.effectiveAfterDelete(fs, section, state, index) : null;
+            if (next !== null) warnings.push(`delete-effective-moves:${next}`);
         }
         return warnings;
-    }
-
-    /** file が有効なファイルのとき、削除すると有効になるファイルの key を返す。 */
-    private async nextEffectiveKey(
-        fs: HomeFs,
-        section: FixedFileSetSectionSpec,
-        file: FixedFileSpec
-    ): Promise<string | null> {
-        const listings = new Map<string, Promise<ListedTree>>();
-        const targets = await Promise.all(section.files.map(item => this.resolveFixedFile(fs, item, listings)));
-        const reads = await fs.readTextStrictMany(targets.map(target => target.realRel));
-        const nonEmpty = section.files.filter((_, index) => {
-            const read = reads.get(targets[index].realRel);
-            return read?.kind === 'ok' && (!read.utf8Clean || read.text.trim() !== '');
-        });
-        return nonEmpty[0]?.key === file.key && nonEmpty[1] ? nonEmpty[1].key : null;
     }
 
     /**
@@ -1165,8 +1321,8 @@ export class ProfileManager {
         if (!found || typeof baseRevision !== 'string') return { ok: false, message: 'invalid-input' };
         try {
             const fs = this.fsFor(env);
-            const { file } = found;
-            const target = await this.resolveFixedFile(fs, file);
+            const { section, file } = found;
+            const target = await this.resolveFixedFile(fs, section, file);
             const dir = dirOf(file.rel);
             const canonicalExists = target.realRel === file.rel;
             const variantRels = [
@@ -2139,6 +2295,30 @@ function customDocument(label: string, text: string | null, path: string[] | nul
     return hookDocumentOf(label, dirOf(label), path, text, undefined, true);
 }
 
+/**
+ * 固定ファイルが section の有効の判定の対象になるか。'firstExisting' は存在するファイルすべて、
+ * それ以外は内容のあるファイル（blankCounts なら 1 文字以上、無ければ空白以外の文字がある。UTF-8 として読めないファイルを含む）。
+ */
+function countsForEffective(section: FixedFileSetSectionSpec, read: StrictRead | undefined): boolean {
+    if (read?.kind !== 'ok') return false;
+    if (section.effective === 'firstExisting' || !read.utf8Clean) return true;
+    return section.blankCounts === true ? read.text.length > 0 : read.text.trim() !== '';
+}
+
+/** 先頭の 1 つだけが有効になる判定の section か。 */
+function isFirstOnly(section: FixedFileSetSectionSpec): boolean {
+    return section.effective === 'firstNonEmpty' || section.effective === 'firstExisting';
+}
+
+/** 先頭の 1 つだけが有効になる判定で、有効なファイルの位置。読めないファイルより後は判定せず、無ければ -1。 */
+function firstEffectiveIndex(section: FixedFileSetSectionSpec, reads: readonly (StrictRead | undefined)[]): number {
+    for (const [index, read] of reads.entries()) {
+        if (read?.kind === 'error') return -1;
+        if (countsForEffective(section, read)) return index;
+    }
+    return -1;
+}
+
 /** 固定ファイルの有効の判定を行に反映する。読めないファイルより後は判定しない。 */
 function applyFixedEffective(
     section: FixedFileSetSectionSpec,
@@ -2151,9 +2331,9 @@ function applyFixedEffective(
     for (const [index, row] of rows.entries()) {
         const read = reads.get(targets[index].realRel) as StrictRead;
         if (read.kind === 'error') return;
-        const nonEmpty = read.kind === 'ok' && (!read.utf8Clean || read.text.trim() !== '');
-        row.effective = section.effective === 'all' ? nonEmpty : nonEmpty && !found;
-        if (nonEmpty) found = true;
+        const counts = countsForEffective(section, read);
+        row.effective = section.effective === 'all' ? counts : counts && !found;
+        if (counts) found = true;
     }
 }
 

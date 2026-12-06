@@ -39,6 +39,12 @@ const LIST_READ_MAX_BYTES = 2 * 1024 * 1024;
 
 type CheckedPath = { ok: true; relPath: string; segments: string[]; rel: string } | { ok: false; reason: string };
 
+/** 一覧の 1 件を CLI が設定や本文の形で読み込まないときの、警告のコード。読み込むなら null。text は読めた本文。 */
+export type CollectionLoadCheck = (entry: FileCollectionEntry, text: string | null) => string | null;
+
+/** 一覧ごとに判定に使う設定を読み、1 件ずつの判定を返す処理。 */
+export type CollectionLoadRule = (fs: HomeFs, spec: FileCollectionSpec) => Promise<CollectionLoadCheck>;
+
 /** 取り込むファイル 1 つ。 */
 interface UploadItem {
     relPath: string;
@@ -153,7 +159,9 @@ export class FileCollectionManager {
 
     constructor(
         private readonly detector: WslDetector,
-        private readonly agentId: string
+        private readonly agentId: string,
+        // 一覧の loadRule の名前ごとの判定処理。
+        private readonly loadRules: Readonly<Record<string, CollectionLoadRule>> = {}
     ) {}
 
     private fsFor(env: AgentEnvironment): HomeFs {
@@ -213,6 +221,7 @@ export class FileCollectionManager {
             }
         }
         const entries = listed.map(entry => this.toEntry(spec, entry, texts.get(entry.relPath) ?? null, exclusiveDirs));
+        await this.applyLoadRule(fs, spec, entries, texts);
         markDuplicateNames(entries);
         const linkedDirs = tree.entries.filter(entry => entry.kind === 'dir' && entry.isLink).map(e => e.relPath);
         return {
@@ -224,6 +233,26 @@ export class FileCollectionManager {
             capabilities,
             ...(linkedDirs.length > 0 ? { linkedDirs } : {}),
         };
+    }
+
+    /** 一覧の loadRule で読み込まれないと決まった行を、読み込まれない行にして理由を警告に加える。 */
+    private async applyLoadRule(
+        fs: HomeFs,
+        spec: FileCollectionSpec,
+        entries: FileCollectionEntry[],
+        texts: ReadonlyMap<string, StrictRead>
+    ): Promise<void> {
+        const id = spec.loadRule;
+        if (id === undefined || !Object.hasOwn(this.loadRules, id)) return;
+        const check = await this.loadRules[id](fs, spec);
+        for (const entry of entries) {
+            if (entry.notLoaded) continue;
+            const read = texts.get(entry.relPath);
+            const reason = check(entry, read?.kind === 'ok' ? read.text : null);
+            if (reason === null) continue;
+            entry.notLoaded = true;
+            if (!entry.warnings?.includes(reason)) entry.warnings = [...(entry.warnings ?? []), reason];
+        }
     }
 
     /** 一覧に必要なファイルの本文をまとめて読む。 */

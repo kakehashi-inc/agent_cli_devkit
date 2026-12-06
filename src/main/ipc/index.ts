@@ -6,6 +6,7 @@ import { registerClaudeIpcHandlers } from './claude/index';
 import { registerCodexIpcHandlers } from './codex/index';
 import { registerGrokIpcHandlers } from './grok/index';
 import { registerOpenCodeIpcHandlers } from './opencode/index';
+import { registerPiIpcHandlers } from './pi/index';
 import { registerAppSettingsHandlers } from './appSettingsHandlers';
 import { registerSystemHandlers } from './systemHandlers';
 import { registerWindowHandlers } from './windowHandlers';
@@ -27,6 +28,7 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null) {
     registerAgyIpcHandlers(detector, cliRunner, getMainWindow);
     registerGrokIpcHandlers(detector, cliRunner, getMainWindow);
     registerOpenCodeIpcHandlers(detector, cliRunner, getMainWindow);
+    registerPiIpcHandlers(detector, cliRunner, getMainWindow);
 
     // ===== アプリ共通 IPC ハンドラ =====
     registerSystemHandlers();

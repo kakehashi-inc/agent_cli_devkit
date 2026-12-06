@@ -106,9 +106,8 @@ export const FixedFileSetSection: React.FC<ProfileSectionProps<FixedFileSetSecti
     const deletionNotes = (row: FixedFileRow): string[] => {
         const notes: string[] = [];
         if (section.sharedWarningKey) notes.push(t(section.sharedWarningKey));
-        if (section.effective === 'firstNonEmpty' && row.effective) {
-            const nextRow = rows.slice(rows.indexOf(row) + 1).find(item => item.state === 'ok' && !item.empty);
-            if (nextRow) notes.push(t('common.profile.fixed.effectiveMoves', { name: baseNameOf(nextRow.rel) }));
+        if (row.nextEffectiveName) {
+            notes.push(t('common.profile.fixed.effectiveMoves', { name: row.nextEffectiveName }));
         }
         if (row.aliasKeys && row.aliasKeys.length > 0) {
             notes.push(t('common.profile.fixed.aliasDeleted', { names: row.aliasKeys.map(nameOfKey).join(', ') }));
@@ -262,7 +261,9 @@ export const FixedFileSetSection: React.FC<ProfileSectionProps<FixedFileSetSecti
                                                     </Button>
                                                 }
                                             >
-                                                {t('common.profile.fixed.variants', { names: variants.join(', ') })}
+                                                {t(section.variantsNoteKey ?? 'common.profile.fixed.variants', {
+                                                    names: variants.join(', '),
+                                                })}
                                             </Alert>
                                         )}
                                     </TableCell>
@@ -334,6 +335,9 @@ export const FixedFileSetSection: React.FC<ProfileSectionProps<FixedFileSetSecti
                         ? [
                               ...(pendingDelete.isLink ? ['delete-link-only'] : []),
                               ...(section.sharedWarningKey ? ['delete-shared-file'] : []),
+                              ...(pendingDelete.nextEffectiveName
+                                  ? [`delete-effective-moves:${pendingDelete.nextEffectiveName}`]
+                                  : []),
                           ]
                         : null
                 }

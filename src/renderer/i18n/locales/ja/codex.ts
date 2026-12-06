@@ -221,6 +221,9 @@ export default {
         permissions: {
             rulesTitle: 'ルールファイル',
         },
+        instructions: {
+            variants: '大文字小文字だけ違う {{names}} もありますが、Codex は読み込みません。',
+        },
     },
     settings: {
         title: 'Codex 設定',

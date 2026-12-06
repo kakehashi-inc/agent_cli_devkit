@@ -109,13 +109,14 @@ export const PluginEnvSection: React.FC<Props> = ({ api, env, onNotify, onBusyCh
             // 確認画面で一緒に削除されると示した名前を渡し、それを超える削除は行わせない。
             const result = await api.uninstall(env, target.id, target.sameRepoPlugins ?? []);
             if (result.ok) {
-                onNotify(t('pluginManager.uninstallSuccess'), 'success');
+                if (result.noticeKey) onNotify(t(result.noticeKey), 'warning');
+                else onNotify(t('pluginManager.uninstallSuccess'), 'success');
                 await load();
             } else {
                 console.error('Plugin uninstall failed:', result.message);
                 setOpError({
                     title: t('pluginManager.uninstallError'),
-                    detail: formatPluginMessage(t, result.message),
+                    detail: formatPluginMessage(t, result.message, result.messageParams),
                 });
                 onNotify(t('pluginManager.uninstallError'), 'error');
                 // 一緒に削除される対象が確認後に変わったときは、一覧を取り直して確認し直せるようにする。
@@ -142,7 +143,10 @@ export const PluginEnvSection: React.FC<Props> = ({ api, env, onNotify, onBusyCh
                 await load();
             } else {
                 console.error('Plugin enable/disable failed:', result.message);
-                setOpError({ title: t('pluginManager.toggleError'), detail: formatPluginMessage(t, result.message) });
+                setOpError({
+                    title: t('pluginManager.toggleError'),
+                    detail: formatPluginMessage(t, result.message, result.messageParams),
+                });
                 onNotify(t('pluginManager.toggleError'), 'error');
             }
         } catch (error) {
@@ -171,7 +175,7 @@ export const PluginEnvSection: React.FC<Props> = ({ api, env, onNotify, onBusyCh
                 console.error('Marketplace remove failed:', result.message);
                 setOpError({
                     title: t('pluginManager.removeMarketError'),
-                    detail: formatPluginMessage(t, result.message),
+                    detail: formatPluginMessage(t, result.message, result.messageParams),
                 });
                 onNotify(t('pluginManager.removeMarketError'), 'error');
             }

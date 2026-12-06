@@ -25,17 +25,29 @@ export interface JsonFileState {
     root: JsonRoot;
 }
 
-function isJsonRecord(value: unknown): value is JsonRoot {
+/** 内容が空（BOM も無い 0 バイト）のファイルか。BOM だけのファイルは空にしない。 */
+export function isEmptyFile(file: ConfigFile): boolean {
+    return file.text.length === 0 && !file.hadBom;
+}
+
+/** 値が JSON のオブジェクト（null と配列を除く）か。 */
+export function isJsonRecord(value: unknown): value is JsonRoot {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 /**
- * 厳密な JSON のファイルを読む。未作成だけを空のオブジェクトとして返す。
- * 読めないファイルは read-failed、JSON として読めない内容（空のファイルとオブジェクト以外のルートを含む）は invalid-file を投げる。
+ * 厳密な JSON のファイルを読む。先頭の BOM を除いた内容を JSON として解釈する。
+ * 未作成のファイルと、allowEmpty のときは内容が空（BOM も無い 0 バイト）のファイルを空のオブジェクトとして返す。
+ * 読めないファイルは read-failed、JSON として読めない内容（allowEmpty でない空のファイル、BOM だけのファイル、
+ * 空白だけのファイル、オブジェクト以外のルートを含む）は invalid-file を投げる。
  */
-export async function readStrictJsonFile(store: ConfigFileStore, rel: string): Promise<JsonFileState> {
+export async function readStrictJsonFile(
+    store: ConfigFileStore,
+    rel: string,
+    options: { allowEmpty?: boolean } = {}
+): Promise<JsonFileState> {
     const file = await readConfigFile(store, rel);
-    if (!file.exists) return { file, root: {} };
+    if (!file.exists || (options.allowEmpty === true && isEmptyFile(file))) return { file, root: {} };
     let parsed: unknown;
     try {
         parsed = JSON.parse(file.text);

@@ -64,6 +64,9 @@ export interface MCPServerInfo {
     readOnly?: boolean;
     // 定義のあるファイルの名前。複数の設定ファイルを読む agent だけが返す。
     definedIn?: string[];
+    // エントリ自身の設定（pi の "enabled": false など）で接続しないことになっている。
+    // 置き場所（有効/無効の一覧）とは別の状態で、エントリを移しても値は変わらない。
+    disabledInEntry?: boolean;
 }
 
 // 一覧の読み取りで読めなかったファイル。
@@ -81,6 +84,10 @@ export type MCPServers = {
     problems?: McpFileProblem[];
 };
 
+// MCP 管理の環境の注記。
+// 'feature-disabled': CLI 自身の設定で MCP の機能が止まっていて、設定ファイルのサーバーに接続しない。
+export type McpEnvNotice = 'feature-disabled';
+
 // MCP 管理の環境ごとの情報
 export interface McpEnvInfo {
     env: AgentEnvironment;
@@ -88,6 +95,8 @@ export interface McpEnvInfo {
     configPath: string;
     configExists: boolean;
     disabledConfigPath: string;
+    // 環境の注記。注記を出す agent だけが返す。
+    notices?: McpEnvNotice[];
 }
 
 // ============================================================
@@ -294,6 +303,23 @@ export type AssetEntryLink = 'self' | 'via';
 // - 'refused-name': 別の場所を指し得る名前で、何も操作できない。
 export type AssetEntryStatus = 'dangling-link' | 'no-entry-file' | 'link-folder' | 'link-loop' | 'refused-name';
 
+// 定義の本文を持つ行が CLI に読み込まれない理由。行の操作（参照、ダウンロード、削除）は通常の行と同じ。
+// - 'file-name-case': 目印のファイル名や拡張子の大文字小文字が、CLI が読む名前と違う。
+// - 'hidden-name': パスに '.' で始まる名前がある。
+// - 'node-modules': パスに node_modules がある。
+// - 'invalid-frontmatter': frontmatter が YAML として正しくない。
+// - 'no-description': description が無いか、空か、文字列ではない。
+// - 'disabled-in-settings': CLI の設定で読み込みを止めている。
+// - 'root-entry-file': ルート直下の目印のファイルがルート全体を 1 件にするため、ほかの行は読み込まれない。
+export type AssetNotLoadedReason =
+    | 'file-name-case'
+    | 'hidden-name'
+    | 'node-modules'
+    | 'invalid-frontmatter'
+    | 'no-description'
+    | 'disabled-in-settings'
+    | 'root-entry-file';
+
 // 一覧の 1 件（= 各エージェント / 各スキル）
 // - skills: <skill>/ ディレクトリ（メタは <skill>/SKILL.md の YAML frontmatter から読む）。agent によっては単一ファイル。
 // - agents: agents/ 配下の単一ファイル（.md / .toml など agent による）。agent によっては <name>/ ディレクトリ。
@@ -312,6 +338,9 @@ export interface AssetEntry {
     mtimeMs: number;
     link?: AssetEntryLink;
     status?: AssetEntryStatus;
+    notLoaded?: AssetNotLoadedReason;
+    // CLI が使う名前が同じ一覧の別の行と重なるときの、その名前。CLI はそのうち 1 件だけを読み込む。
+    duplicateName?: string;
     // 読み取り元の識別子。複数のルートを読む種別だけが返す。
     origin?: string;
     // 同じ名前の定義で優先される読み取り元の識別子。
@@ -462,6 +491,10 @@ export interface PluginOpResult {
     ok: boolean;
     // 失敗時の CLI エラー出力（詳細表示用）
     message?: string;
+    // message が機械コードのとき、その文言へ埋め込む値（invalid-disabled-file の file など）。
+    messageParams?: Record<string, string>;
+    // 成功したが利用者に知らせることがあるときの文言の i18n キー（全キー）。成功の通知の代わりに警告として出す。
+    noticeKey?: string;
 }
 
 // GUI 側の機能出し分け（agent ごとの constants で宣言する registry）
@@ -475,10 +508,12 @@ export interface PluginCapabilities {
     catalog: boolean;
     // マーケットプレイスの一覧・追加・削除をサポートするか。
     marketplaceManagement: boolean;
-    // 直接インストール元として npm パッケージ名を受け付けるか（OpenCode）。
+    // 直接インストール元として npm のパッケージを受け付けるか（OpenCode はパッケージ名、pi は npm: を付けたパッケージ名）。
     packageSource: boolean;
     // 直接インストール画面の説明文の i18n キー。省略時は共通の説明（@ref / #subdir 指定に対応する書式）。
     sourceHelpKey?: string;
+    // 直接インストール画面の受け付ける形式の i18n キー。省略時は packageSource などの機能から組み立てる。
+    sourceFormatsKey?: string;
 }
 
 // ============================================================
@@ -527,7 +562,7 @@ export interface SettingsFieldSpec {
     // type='boolean' のとき: 未設定時に agent が実際に採用する既定値。
     // UI で「未設定（既定: 有効/無効）」と表示するために使う。未確定なら省略する。
     defaultOn?: boolean;
-    // type='string' / 'number' のとき: 未設定時に agent が採用する公式の固定既定値。
+    // type='string' / 'number' / 'enum' のとき: 未設定時に agent が採用する公式の固定既定値（enum は文字列か数値の候補）。
     // UI で「未設定（既定: <値>）」と表示するために使う。環境依存・未確定なら省略する。
     defaultValue?: string | number;
     // type='string' のとき: 受け付ける値の形式（RegExp のパターン文字列。u フラグで評価する）。

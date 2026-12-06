@@ -127,6 +127,8 @@ export default {
                 'not-utf8': 'UTF-8 のテキストではありません',
                 'edit-rejected': 'この書き方のままでは安全に編集できません',
                 'plugins-not-array': 'plugins が配列ではありません',
+                'packages-not-array': 'packages が配列ではありません',
+                'mcp-servers-not-object': 'MCP サーバーの一覧がオブジェクトではありません',
             },
         },
         // 設定ファイルの操作の失敗の文言。target はファイルのパスか項目の名前、detail は詳細（無ければ空）。
@@ -404,6 +406,21 @@ export default {
                 'codex-hooks-json-unknown-key':
                     'description と hooks 以外のキー {{arg}} があると、CLI はファイル全体を読み飛ばします。',
                 'opencode-command-empty-body': 'コマンドの本文が空です。OpenCode は空のコマンドとして登録します。',
+                'pi-frontmatter-invalid':
+                    'frontmatter が YAML として正しくないため、pi は読み込みません。値に「: 」を含むときは引用符で囲んでください。',
+                'pi-disabled-in-settings':
+                    '~/.pi/agent/settings.json の prompts の指定（-path、!pattern）で読み込みが止められています。',
+                'pi-models-json-invalid':
+                    'pi が読めない形式です。// の行コメントと末尾のカンマは使えますが、/* */ のコメントは使えません。',
+                'pi-models-not-object': 'トップレベルはオブジェクトにしてください。pi はファイル全体を読み込みません。',
+                'pi-models-providers-invalid':
+                    'providers をプロバイダー名からの対応表にしてください。pi はファイル全体を読み込みません。',
+                'pi-models-provider-not-object':
+                    'プロバイダー {{arg}} の定義がオブジェクトではありません。pi はファイル全体を読み込みません。',
+                'pi-models-models-not-array':
+                    'プロバイダー {{arg}} の models が配列ではありません。pi はファイル全体を読み込みません。',
+                'pi-models-model-id-missing':
+                    '{{arg}} に空でない文字列の id がありません。pi はファイル全体を読み込みません。',
                 'not-table': '{{arg}} はテーブルにしてください。',
                 'not-array': '{{arg}} は配列にしてください。',
                 'type-missing': '{{arg}} がありません。',
@@ -524,7 +541,8 @@ export default {
             'invalid-id': 'プラグインの指定が正しくありません。',
             unsupported: 'この操作には対応していません。',
             'invalid-disabled-file':
-                '無効化したプラグインの退避ファイル（opencode-disabled-plugins.json）の形式が正しくないため、操作を中止しました。ファイルを修正するか削除してから、やり直してください。',
+                '無効化したプラグインの退避ファイル（{{file}}）の形式が正しくないため、操作を中止しました。ファイルを修正するか削除してから、やり直してください。',
+            'invalid-package-source': 'このソースは導入できません。追加画面に示した形式のどれかで指定してください。',
             'read-only': 'このプラグインはこの画面からは変更できません。',
             'in-use': '使用中のファイルがあるため、一部を削除できませんでした。',
             'move-in-use':

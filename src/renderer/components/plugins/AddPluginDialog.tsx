@@ -154,7 +154,7 @@ export const AddPluginDialog: React.FC<Props> = ({ api, env, capabilities, marke
                 setChanged(true);
                 setEntries(prev => prev.map(e => (e.id === entry.id ? { ...e, installed: true } : e)));
             } else {
-                setErrorDetail(formatPluginMessage(t, result.message));
+                setErrorDetail(formatPluginMessage(t, result.message, result.messageParams));
                 onNotify(t('pluginManager.installError'), 'error');
             }
         } catch (error) {
@@ -178,7 +178,7 @@ export const AddPluginDialog: React.FC<Props> = ({ api, env, capabilities, marke
                 onNotify(t('pluginManager.installSuccess'), 'success');
                 onClose(true);
             } else {
-                setErrorDetail(formatPluginMessage(t, result.message));
+                setErrorDetail(formatPluginMessage(t, result.message, result.messageParams));
                 onNotify(t('pluginManager.installError'), 'error');
             }
         } catch (error) {
@@ -199,7 +199,7 @@ export const AddPluginDialog: React.FC<Props> = ({ api, env, capabilities, marke
         try {
             const result = await api.addMarketplace(env, source.trim());
             if (!result.ok) {
-                setErrorDetail(formatPluginMessage(t, result.message));
+                setErrorDetail(formatPluginMessage(t, result.message, result.messageParams));
                 onNotify(t('pluginManager.addMarketError'), 'error');
                 return;
             }
@@ -398,7 +398,9 @@ export const AddPluginDialog: React.FC<Props> = ({ api, env, capabilities, marke
                             disabled={busy}
                             onChange={e => setSource(e.target.value)}
                             helperText={t('pluginManager.sourceFormats', {
-                                formats: sourceFormatsText(t, capabilities, capabilities.directInstall),
+                                formats: capabilities.sourceFormatsKey
+                                    ? t(capabilities.sourceFormatsKey)
+                                    : sourceFormatsText(t, capabilities, capabilities.directInstall),
                             })}
                         />
                         <Box sx={{ mt: 2 }}>

@@ -8,6 +8,7 @@ import type { ClaudeIpcApi } from './agents/claude/ipc';
 import type { CodexIpcApi } from './agents/codex/ipc';
 import type { GrokIpcApi } from './agents/grok/ipc';
 import type { OpenCodeIpcApi } from './agents/opencode/ipc';
+import type { PiIpcApi } from './agents/pi/ipc';
 
 export type IpcApi = {
     // システム情報
@@ -48,6 +49,7 @@ export type IpcApi = {
     agy: AgyIpcApi;
     grok: GrokIpcApi;
     opencode: OpenCodeIpcApi;
+    pi: PiIpcApi;
 };
 
 declare global {

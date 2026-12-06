@@ -41,6 +41,7 @@ import {
 } from '../../utils/jsoncEdit';
 import { formatConfigDetail } from '../../../shared/agents/configFileFailure';
 import { deepEqualLoose } from '../../utils/nestedValue';
+import { insertByOrder, insertionPoints } from '../../utils/orderedInsert';
 import { installFiles, type StagedFile } from '../common/assets/stagedInstall';
 import { createCleanupProbe } from '../common/cleanup/CleanupProbe';
 import { AgentCliRunner } from '../common/cli/AgentCliRunner';
@@ -120,6 +121,12 @@ const PLUGIN_DIRECTORY_MARKERS = [
 ];
 // `opencode plugin add` はパッケージの取得と導入まで行うため長めに待つ。
 const INSTALL_TIMEOUT_MS = 5 * 60_000;
+// 退避ファイルが壊れていて操作を止めたときの結果（文言にファイル名を埋め込む）。
+const INVALID_DISABLED_FILE: PluginOpResult = {
+    ok: false,
+    message: 'invalid-disabled-file',
+    messageParams: { file: posix.basename(OPENCODE_DISABLED_PLUGINS_REL) },
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -455,48 +462,16 @@ export class OpenCodePluginManager {
     }
 
     /**
-     * order（無効化した時点の並び）での位置に沿って、target の要素 moving を current へ挿入した配列を返す。
-     * order の target 以外の要素を current の要素と先頭から順に対応付け、order にある target の要素ごとに、
-     * order で手前にある要素のうち current に残っている最も近いものの直後へ置く。手前に残っている要素が無ければ、
-     * order の先頭にあった要素は先頭へ、それ以外は後ろにある要素のうち current に残っている最も近いものの直前へ置き、
-     * それも無ければ末尾へ置く。order が配列でない（記録が無い）ときは末尾へ置き、order にある target の要素より
-     * moving が多い分は、order の最後の target の要素と同じ位置へ続ける。
+     * order（無効化した時点の並び）での位置に沿って、target の要素 moving を current へ挿入した配列を返す
+     * （位置の決め方は orderedInsert の insertionPoints）。
      */
     private insertByOrder(current: unknown[], moving: unknown[], order: unknown, target: string): unknown[] {
-        const points = this.insertionPoints(current, moving, order, target);
-        const result: unknown[] = [];
-        for (let i = 0; i <= current.length; i++) {
-            moving.forEach((item, m) => {
-                if (points[m] === i) result.push(item);
-            });
-            if (i < current.length) result.push(current[i]);
-        }
-        return result;
+        return insertByOrder(current, moving, order, item => this.matches(item, target));
     }
 
-    /** moving の各要素の挿入位置（current の何番目の要素の直前か）を返す。求め方は insertByOrder のとおり。 */
+    /** moving の各要素の挿入位置（current の何番目の要素の直前か）を返す。 */
     private insertionPoints(current: unknown[], moving: unknown[], order: unknown, target: string): number[] {
-        if (!Array.isArray(order)) return moving.map(() => current.length);
-        // order の各要素に対応する current の位置（target の要素と、current に残っていない要素は -1）
-        const matched: number[] = [];
-        let from = 0;
-        for (const item of order) {
-            const index = this.matches(item, target)
-                ? -1
-                : current.findIndex((candidate, i) => i >= from && deepEqualLoose(candidate, item));
-            matched.push(index);
-            if (index >= 0) from = index + 1;
-        }
-        // order にある target の要素ごとの挿入位置（current の何番目の要素の直前か）
-        const points: number[] = [];
-        order.forEach((item, k) => {
-            if (!this.matches(item, target)) return;
-            const before = matched.slice(0, k).filter(index => index >= 0);
-            if (before.length > 0) points.push(before[before.length - 1] + 1);
-            else if (order.slice(0, k).every(other => this.matches(other, target))) points.push(0);
-            else points.push(matched.slice(k + 1).find(index => index >= 0) ?? current.length);
-        });
-        return moving.map((_, m) => points[Math.min(m, points.length - 1)] ?? current.length);
+        return insertionPoints(current, moving, order, item => this.matches(item, target));
     }
 
     /**
@@ -665,7 +640,7 @@ export class OpenCodePluginManager {
             }
             if (!(await openCodeCliAvailable(this.runner, env))) return { ok: false, message: 'cli-unavailable' };
             const disabled = await this.readDisabled(fs);
-            if (!disabled) return { ok: false, message: 'invalid-disabled-file' };
+            if (!disabled) return INVALID_DISABLED_FILE;
             const result = await this.runner.run(
                 env,
                 OPENCODE_CLI_COMMAND,
@@ -849,7 +824,7 @@ export class OpenCodePluginManager {
             const target = id.slice(CONFIG_ID_PREFIX.length);
             const configs = await this.readConfigs(fs);
             const disabled = await this.readDisabled(fs);
-            if (!disabled) return { ok: false, message: 'invalid-disabled-file' };
+            if (!disabled) return INVALID_DISABLED_FILE;
             const definers = configs.filter(state => state.items.some(item => this.matches(item, target)));
             const inDisabled = disabled.items.some(item => this.matches(item, target));
             if (definers.length === 0 && !inDisabled) return { ok: false, message: 'not-found' };
@@ -872,7 +847,7 @@ export class OpenCodePluginManager {
             const target = id.slice(CONFIG_ID_PREFIX.length);
             const configs = await this.readConfigs(fs);
             const disabled = await this.readDisabled(fs);
-            if (!disabled) return { ok: false, message: 'invalid-disabled-file' };
+            if (!disabled) return INVALID_DISABLED_FILE;
             const defaultRel = await resolveOpenCodeConfigRel(fs);
             const inConfig = configs.some(state => state.items.some(item => this.matches(item, target)));
             const inDisabled = disabled.items.some(item => this.matches(item, target));

@@ -48,6 +48,7 @@ interface SectionProps {
  * 1 つの環境（native または WSL distro）の MCP サーバーを管理するセクション。
  * 他 agent（Claude / Codex / Grok）と同じく、有効/無効の 2 テーブル、
  * ドラッグ並べ替え、有効化/無効化トグルを提供する。
+ * 環境の注記（info.notices）と、エントリ自身の設定で接続しないサーバーの注記（disabledInEntry）も表示する。
  */
 const McpSection: React.FC<SectionProps> = ({ agentId, api, info, onNotify, reloadNonce }) => {
     const { t } = useTranslation();
@@ -210,6 +211,11 @@ const McpSection: React.FC<SectionProps> = ({ agentId, api, info, onNotify, relo
                                     {server.name}
                                 </Typography>
                                 <McpServerNotes server={server} />
+                                {server.disabledInEntry && (
+                                    <Typography variant='caption' color='warning.main' sx={{ display: 'block' }}>
+                                        {t(`${agentId}.mcp.disabledInEntry`)}
+                                    </Typography>
+                                )}
                             </TableCell>
                             <TableCell>
                                 {variant === 'enabled' ? (
@@ -261,6 +267,12 @@ const McpSection: React.FC<SectionProps> = ({ agentId, api, info, onNotify, relo
                     {t(`${agentId}.mcp.disabledConfigPath`)}: {info.disabledConfigPath}
                 </Typography>
             </Paper>
+
+            {(info.notices ?? []).map(notice => (
+                <Alert severity='warning' key={notice} sx={{ mb: 2 }}>
+                    {t(`${agentId}.mcp.notices.${notice}`)}
+                </Alert>
+            ))}
 
             <McpFileProblems problems={problems} />
 

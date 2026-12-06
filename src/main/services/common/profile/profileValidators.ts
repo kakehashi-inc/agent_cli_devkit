@@ -4,9 +4,11 @@
  * それ以外の CLI の挙動は確認できていないので warnings にとどめ、確認のうえで保存できるようにする。
  * 結果はコードだけを返し、入力の本文を含めない。コードの引数はキーの名前や要素の位置だけにする。
  */
-import { parseFrontmatter } from '../../../utils/frontmatter';
+import { parseFrontmatter, parseYamlScalars } from '../../../utils/frontmatter';
 import { parseJsonc } from '../../../utils/jsoncEdit';
 import { renderTomlArrayItem, validateCodexHooksFragment, type CodexHooksIssue } from '../../../utils/tomlSubtree';
+import { checkYamlMapping } from '../../../utils/yamlMappingCheck';
+import { stripBom } from '../json/stripBom';
 import { analyzeHookDocuments } from './hookOverview';
 
 export interface ProfileValidationInput {
@@ -490,6 +492,108 @@ const validateOpenCodeCommand: Validator = ({ text }) =>
     warningsOnly(markdownBody(text).trim() === '' ? ['opencode-command-empty-body'] : []);
 
 // ------------------------------------------------------------
+// pi
+// ------------------------------------------------------------
+
+/**
+ * pi が frontmatter として YAML のパーサーに渡す部分。改行を `\n` にそろえ、本文が `---` で始まるときに、
+ * 先頭の 4 文字の後から、次の `\n---` の手前までを返す。frontmatter が無いか閉じていなければ null。
+ */
+function piFrontmatterYaml(text: string): string | null {
+    const normalized = stripBom(text).replace(/\r\n?/g, '\n');
+    if (!normalized.startsWith('---')) return null;
+    const end = normalized.indexOf('\n---', 3);
+    return end === -1 ? null : normalized.slice(4, end);
+}
+
+export interface PiFrontmatter {
+    // YAML として読めず、pi がファイルを読み込まない。
+    invalid: boolean;
+    // 空白だけではない文字列の description がある。
+    hasDescription: boolean;
+    // 空ではない文字列の name。
+    name?: string;
+}
+
+/** pi と同じ範囲の frontmatter を読み、pi がファイルを読み込むかに関わる内容を返す。 */
+export function readPiFrontmatter(text: string): PiFrontmatter {
+    const yaml = piFrontmatterYaml(text);
+    if (!yaml) return { invalid: false, hasDescription: false };
+    const check = checkYamlMapping(yaml);
+    if (check.invalid) return { invalid: true, hasDescription: false };
+    if (check.root === 'other') return { invalid: false, hasDescription: false };
+    const fields = parseYamlScalars(yaml);
+    const stringField = (key: string) => (check.nonStringKeys.has(key) ? undefined : fields[key]);
+    const name = stringField('name');
+    return {
+        invalid: false,
+        hasDescription: (stringField('description') ?? '').trim() !== '',
+        ...(name ? { name } : {}),
+    };
+}
+
+/** pi は frontmatter が YAML として読めないプロンプトテンプレートを読み込まない。 */
+const validatePiPrompt: Validator = ({ text }) =>
+    warningsOnly(readPiFrontmatter(text).invalid ? ['pi-frontmatter-invalid'] : []);
+
+/**
+ * pi が models.json を解釈する前の処理と同じく、文字列の外にある `//` から行末までと、閉じかっこの直前のカンマを除く。
+ * ブロックコメントは除かない（pi はブロックコメントのあるファイルを読めない）。
+ */
+function stripPiJsonComments(text: string): string {
+    return text
+        .replace(/"(?:\\.|[^"\\])*"|\/\/[^\n]*/g, match => (match[0] === '"' ? match : ''))
+        .replace(/"(?:\\.|[^"\\])*"|,(\s*[}\]])/g, (match, tail: string | undefined) =>
+            tail !== undefined ? tail : match[0] === '"' ? match : ''
+        );
+}
+
+function isJsonObject(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * pi の models.json のスキーマに合わず、ファイル全体が読み込まれなくなる形のうち主なもの（ルート、providers、
+ * プロバイダーの値、models の配列と各モデルの id）を調べる。
+ */
+function piModelsShapeWarnings(parsed: unknown): string[] {
+    if (!isJsonObject(parsed)) return ['pi-models-not-object'];
+    if (!isJsonObject(parsed.providers)) return ['pi-models-providers-invalid'];
+    const warnings: string[] = [];
+    for (const [name, provider] of Object.entries(parsed.providers)) {
+        if (!isJsonObject(provider)) {
+            warnings.push(`pi-models-provider-not-object:${name}`);
+            continue;
+        }
+        if (provider.models === undefined) continue;
+        if (!Array.isArray(provider.models)) {
+            warnings.push(`pi-models-models-not-array:${name}`);
+            continue;
+        }
+        provider.models.forEach((model: unknown, index) => {
+            if (!isJsonObject(model) || typeof model.id !== 'string' || model.id === '') {
+                warnings.push(`pi-models-model-id-missing:${name}.models[${index}]`);
+            }
+        });
+    }
+    return warnings;
+}
+
+/**
+ * pi の models.json を検証する。pi と同じく `//` の行コメントと末尾のカンマを除いて JSON として読み、読めなければ拒否する。
+ * スキーマに合わないと pi はファイル全体を読み込まないので、主な形の違いを警告する。
+ */
+const validatePiModelsJson: Validator = ({ text }) => {
+    let parsed: unknown;
+    try {
+        parsed = JSON.parse(stripPiJsonComments(text));
+    } catch {
+        return { errors: ['pi-models-json-invalid'], warnings: [] };
+    }
+    return warningsOnly(piModelsShapeWarnings(parsed));
+};
+
+// ------------------------------------------------------------
 // 共通
 // ------------------------------------------------------------
 
@@ -552,6 +656,8 @@ const VALIDATORS: Record<string, Validator> = {
     'grok-lsp-json': validateGrokLspJson,
     'grok-hooks': validateGrokHooks,
     'opencode-command': validateOpenCodeCommand,
+    'pi-prompt': validatePiPrompt,
+    'pi-models-json': validatePiModelsJson,
 };
 
 /** 登録された検証処理を実行する。id が無ければ何も検証しない。 */
@@ -589,6 +695,8 @@ const NAME_RULES: Record<string, NameRule> = {
         return read?.status === 'ok' && nonEmptyString(read.meta.name) ? read.meta.name : undefined;
     },
     'grok-command': ({ frontmatter, name }) => `/${frontmatter?.name?.trim() || grokCommandStem(name)}`,
+    // `/<ファイル名から末尾の .md を除いたもの>`。frontmatter の name は使わない。
+    'pi-prompt': ({ name }) => `/${name.replace(/\.md$/, '')}`,
     'grok-workflow': ({ text, name }) => {
         if (text === null) return undefined;
         if (name.toLowerCase().endsWith('.rhai')) {

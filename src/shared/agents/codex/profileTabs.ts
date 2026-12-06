@@ -249,6 +249,8 @@ export const CODEX_PROFILE_SPEC: AgentProfileSpec = {
         {
             id: 'instructions',
             sections: [
+                // Codex は AGENTS.override.md、AGENTS.md の名前でこの順にファイルを開き（大文字小文字の区別はファイル
+                // システムに従う）、前後の空白を除いて空でない最初のものだけを読む。
                 {
                     id: 'instructions-files',
                     kind: 'fixedFileSet',
@@ -257,7 +259,9 @@ export const CODEX_PROFILE_SPEC: AgentProfileSpec = {
                         { key: 'agents', rel: '.codex/AGENTS.md' },
                     ],
                     effective: 'firstNonEmpty',
+                    exactNames: true,
                     aggregateByIdentity: true,
+                    variantsNoteKey: 'codex.profile.instructions.variants',
                 },
             ],
         },

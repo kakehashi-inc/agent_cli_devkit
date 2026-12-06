@@ -60,7 +60,14 @@ export function parseConfigFileFailure(message: string): ParsedConfigFileFailure
 export type ConfigParseCode = 'json-syntax' | 'json-root' | 'toml-syntax';
 
 /** 失敗の詳細のコード。 */
-export type ConfigDetailCode = ConfigParseCode | 'dangling-link' | 'not-utf8' | 'edit-rejected' | 'plugins-not-array';
+export type ConfigDetailCode =
+    | ConfigParseCode
+    | 'dangling-link'
+    | 'not-utf8'
+    | 'edit-rejected'
+    | 'plugins-not-array'
+    | 'packages-not-array'
+    | 'mcp-servers-not-object';
 
 /** 失敗の詳細。位置はすべて 1 始まりで、分かるものだけを持つ。position はテキストの先頭からの文字数。 */
 export interface ConfigDetail<C extends string = ConfigDetailCode> {

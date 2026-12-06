@@ -2,6 +2,8 @@ import { BrowserWindow, ipcMain } from 'electron';
 import {
     OPENCODE_ASSET_CHANNELS,
     OPENCODE_CLEANUP_CHANNELS,
+    OPENCODE_CLI_COMMAND,
+    OPENCODE_CLI_ENVIRONMENT,
     OPENCODE_MCP_CHANNELS,
     OPENCODE_PLUGIN_CHANNELS,
     OPENCODE_SETTINGS_CHANNELS,
@@ -30,6 +32,8 @@ export function registerOpenCodeIpcHandlers(
     runner: AgentCliRunner,
     getMainWindow: () => BrowserWindow | null
 ): void {
+    runner.setCliEnvironment(OPENCODE_CLI_COMMAND, OPENCODE_CLI_ENVIRONMENT);
+
     // refresh が true のときは CLI と WSL distro の検出結果を破棄してから環境を列挙する
     // （OpenCode 2 の導入・削除をアプリの再起動なしで反映するため）。
     const listEnvironments = <T>(refresh: unknown, list: () => Promise<T>): Promise<T> => {

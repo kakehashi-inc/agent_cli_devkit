@@ -129,6 +129,8 @@ export default {
                 'not-utf8': 'The file is not UTF-8 text',
                 'edit-rejected': 'This form cannot be edited safely',
                 'plugins-not-array': 'plugins is not an array',
+                'packages-not-array': 'packages is not an array',
+                'mcp-servers-not-object': 'The MCP server list is not an object',
             },
         },
         // 設定ファイルの操作の失敗の文言。target はファイルのパスか項目の名前、detail は詳細（無ければ空）。
@@ -408,6 +410,19 @@ export default {
                 'codex-hooks-json-unknown-key':
                     'With the key {{arg}}, which is neither description nor hooks, the CLI skips the whole file.',
                 'opencode-command-empty-body': 'The command body is empty. OpenCode registers it as an empty command.',
+                'pi-frontmatter-invalid':
+                    'The frontmatter is not valid YAML, so pi does not load this file. Quote values that contain ": ".',
+                'pi-disabled-in-settings':
+                    'Loading is turned off by an entry (-path or !pattern) in "prompts" of ~/.pi/agent/settings.json.',
+                'pi-models-json-invalid':
+                    'pi cannot read this format. // line comments and trailing commas are allowed, but /* */ comments are not.',
+                'pi-models-not-object': 'The top level must be an object. pi ignores the whole file.',
+                'pi-models-providers-invalid':
+                    'providers must map provider names to definitions. pi ignores the whole file.',
+                'pi-models-provider-not-object':
+                    'The definition of provider {{arg}} is not an object. pi ignores the whole file.',
+                'pi-models-models-not-array': 'models of provider {{arg}} is not an array. pi ignores the whole file.',
+                'pi-models-model-id-missing': '{{arg}} has no non-empty string id. pi ignores the whole file.',
                 'not-table': '{{arg}} must be a table.',
                 'not-array': '{{arg}} must be an array.',
                 'type-missing': '{{arg}} is missing.',
@@ -528,7 +543,9 @@ export default {
             'invalid-id': 'The plugin specification is invalid.',
             unsupported: 'This operation is not supported.',
             'invalid-disabled-file':
-                'The operation was stopped because the file that keeps disabled plugins (opencode-disabled-plugins.json) is malformed. Fix or delete the file, then try again.',
+                'The operation was stopped because the file that keeps disabled plugins ({{file}}) is malformed. Fix or delete the file, then try again.',
+            'invalid-package-source':
+                'This source cannot be installed. Enter it in one of the formats shown in the dialog.',
             'read-only': 'This plugin cannot be changed from this screen.',
             'in-use': 'Some files could not be removed because they are in use.',
             'move-in-use':
