@@ -160,6 +160,8 @@ export default {
             '無効化したパッケージの退避ファイル（~/.pi/agent/settings-disabled-packages.json）の形式が正しくないため、無効化中のパッケージを表示できません。このファイルを修正するか削除するまで、パッケージの有効化・無効化・削除と導入は行えません。',
         filteredNote:
             'settings.json で、このパッケージから読み込むリソースを絞り込んでいます。無効化して有効化しても指定は保たれます。',
+        registrationOnlyRemoved:
+            'このソースは pi から npm や git へオプションとして渡されるため、pi を実行せずに登録だけを削除しました。導入されたファイルがあっても削除されていません。',
         sourceHelp:
             'pi install でパッケージを導入し、settings.json の packages に追加します。npm は npm:、Git のリポジトリは git: を付けるか https:// ・ ssh:// の URL で指定し、@ でバージョンやブランチ・タグを指定できます。ローカルのフォルダーは絶対パスで指定します。',
         sourceFormats:

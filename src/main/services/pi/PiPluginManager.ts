@@ -119,6 +119,7 @@ function isLockedError(error: unknown): boolean {
  *   無効化は要素を原文のまま settings-disabled-packages.json へ移し、無効化した時点の並びを記録して、有効化で元の位置へ戻す。
  *   無効化中のパッケージの削除も `pi remove` で行う。pi は導入された実体を消したあと、settings.json に無いため
  *   「No matching package found」で終了コード 1 を返すので、それを成功として扱い、退避ファイルの要素を除く。
+ *   接頭辞の後ろの値が `-` で始まるソースは pi に渡せないので、削除では pi を実行せずに要素だけを除く。
  *   退避ファイルが壊れている場合は、一覧では空として扱って警告を添え、パッケージの操作は行わない。
  * - ~/.pi/agent/extensions のローカルの拡張（直下の .ts / .js ファイルと入口のあるフォルダー）: 無効化すると
  *   extensions-disabled へ移動し、削除はファイルかフォルダーを消す。pi が読み込まない行（settings.json の extensions の
@@ -305,6 +306,27 @@ export class PiPluginManager {
             this.strictChange(settings.file, next),
             this.disabledChange(disabled, isTarget, [], disabled.positions, identityOf),
         ];
+    }
+
+    /** 登録だけを外す: settings.json と退避ファイルから isTarget の要素を除く（退避ファイルの位置の記録も整理する）。 */
+    private registrationRemovalChanges(
+        settings: PackagesState,
+        disabled: DisabledState,
+        isTarget: (item: unknown) => boolean,
+        identityOf: (item: unknown) => string | null
+    ): ConfigChange[] {
+        const changes: ConfigChange[] = [];
+        const indexes = this.indexesOf(settings, isTarget);
+        if (indexes.length > 0) {
+            const next = guardEdit(settings.file.rel, () =>
+                removeJsoncArrayElements(settings.raw, PACKAGES_PATH, indexes)
+            );
+            changes.push(this.strictChange(settings.file, next));
+        }
+        if (disabled.items.some(isTarget)) {
+            changes.push(this.disabledChange(disabled, isTarget, [], disabled.positions, identityOf));
+        }
+        return changes;
     }
 
     /** npm のパッケージの導入先の package.json の version。名前が導入先のパスにできない形なら読まない。 */
@@ -661,10 +683,11 @@ export class PiPluginManager {
 
     /**
      * `pi remove <source> --no-approve` でパッケージを削除する（ローカルのパスは、pi がホームを基準に解決するため
-     * 絶対パスにして渡す）。接頭辞の後ろの値が `-` で始まるソース（npm の引数でオプションになる）は実行せず invalid-id を返す。
-     * pi は導入された実体（npm・Git）を消してから settings.json の要素を除く。
+     * 絶対パスにして渡す）。pi は導入された実体（npm・Git）を消してから settings.json の要素を除く。
      * 無効化中のパッケージは settings.json に無いため、pi は実体を消したうえで「No matching package found」で
      * 終了コード 1 を返す。これを成功として扱い、退避ファイルの要素を除く。それ以外の失敗は pi の出力を返す。
+     * 接頭辞の後ろの値が `-` で始まるソース（npm の引数でオプションになる）は pi を実行せず、settings.json と退避ファイルの
+     * 要素だけを除き、導入された実体を消していないことを noticeKey で知らせる。
      */
     private async removePackage(env: PiEnvironment, fs: HomeFs, source: string): Promise<PluginOpResult> {
         const { state: settings } = await this.readSettings(fs);
@@ -678,12 +701,14 @@ export class PiPluginManager {
         const inSettings = settings.items.some(isTarget);
         const inDisabled = disabled.items.some(isTarget);
         if (!inSettings && !inDisabled) return { ok: false, message: 'not-found' };
+        if (hasOptionLikeValue(source)) {
+            await commitConfigChanges(fs, this.registrationRemovalChanges(settings, disabled, isTarget, identityOf));
+            return { ok: true, noticeKey: 'pi.plugins.registrationOnlyRemoved' };
+        }
         if ((await piCliVersion(this.runner, env)) === null) return { ok: false, message: 'cli-unavailable' };
         const parsed = parsePiPackageSource(source);
         const cliSource = parsed.type === 'local' ? resolvePiPath(parsed.path, context) : source;
-        if (cliSource === null || !validateOperand(cliSource) || hasOptionLikeValue(cliSource)) {
-            return { ok: false, message: 'invalid-id' };
-        }
+        if (cliSource === null || !validateOperand(cliSource)) return { ok: false, message: 'invalid-id' };
         const result = await this.runPackageCommand(env, 'remove', cliSource);
         if (!result.ok && (inSettings || !this.isNoMatchingPackage(result, cliSource))) {
             return { ok: false, message: (result.stderr || result.stdout).trim() };

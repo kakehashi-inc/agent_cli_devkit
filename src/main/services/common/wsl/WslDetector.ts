@@ -7,7 +7,7 @@ import { buildMissingCommandsScript, parseMissingCommandsOutput } from './wslReq
 const WSL_EXE = system32Command('wsl.exe');
 
 // wsl.exe の出力として受け取る上限。超えた場合はエラーにする。
-const WSL_MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
+export const WSL_MAX_OUTPUT_BYTES = 256 * 1024 * 1024;
 
 // ログインシェルが出力するメッセージとスクリプトの出力を区切る目印
 const OUTPUT_MARKER = '__AGENT_CLI_DEVKIT_OUTPUT__';

@@ -17,13 +17,16 @@ import { join, posix } from 'path';
 import type { AgentEnvironment } from '../../../../shared/agents/types';
 import { recursiveDirStats } from '../../../utils/fsSize';
 import { removeTreeBestEffort } from '../fs/removeTreeBestEffort';
-import type { WslDetector } from '../wsl/WslDetector';
+import { WSL_MAX_OUTPUT_BYTES, type WslDetector } from '../wsl/WslDetector';
 
 // native でファイルの先頭と末尾を同時に読む数の上限。
 const NATIVE_READ_CONCURRENCY = 8;
-// WSL で 1 回のスクリプトに含めるファイル数と、同時に実行するスクリプトの数の上限。
+// WSL でファイルの先頭と末尾を読む 1 回のスクリプトに含めるファイル数の上限。
 const WSL_READ_BATCH_SIZE = 64;
+// WSL でファイルの内容を読むスクリプトを同時に実行する数の上限。
 const WSL_READ_CONCURRENCY = 3;
+// WSL でファイルの内容を読む 1 回のスクリプトの出力の見積もりの上限。wsl.exe の出力として受け取る上限より十分小さくする。
+const WSL_READ_OUTPUT_BUDGET = WSL_MAX_OUTPUT_BYTES / 8;
 
 /** 一覧のエントリ種別。シンボリックリンク・ジャンクション・特殊ファイルは 'other'（辿らない）。 */
 export type ProbeEntryType = 'file' | 'dir' | 'other';
@@ -175,6 +178,22 @@ async function mapBounded<T, R>(items: readonly T[], limit: number, work: (item:
     };
     await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
     return results;
+}
+
+/** bytes バイトを base64 にした長さ（改行を含まない）。 */
+function base64Length(bytes: number): number {
+    return 4 * Math.ceil(Math.max(0, bytes) / 3);
+}
+
+/**
+ * items を、1 件あたりの出力が最大 perItemOutput バイトのとき 1 回のスクリプトの出力が WSL_READ_OUTPUT_BUDGET を
+ * 超えず、件数が maxCount を超えないまとまりに分ける。1 件だけで WSL_READ_OUTPUT_BUDGET を超えるものも 1 件で 1 つにする。
+ */
+function splitByWslOutput<T>(items: readonly T[], perItemOutput: number, maxCount = Infinity): T[][] {
+    const size = Math.max(1, Math.min(maxCount, Math.floor(WSL_READ_OUTPUT_BUDGET / Math.max(1, perItemOutput))));
+    const batches: T[][] = [];
+    for (let i = 0; i < items.length; i += size) batches.push(items.slice(i, i + size));
+    return batches;
 }
 
 // ============================================================
@@ -848,8 +867,18 @@ class WslCleanupProbe implements CleanupProbe {
         });
     }
 
+    /**
+     * 1 回のスクリプトの出力が抑えられる数ずつ読む（1 ファイルの出力は Y、base64 の先頭、改行）。
+     * スクリプトが失敗したまとまりのファイルだけを null にする。
+     */
     async readHeads(paths: string[], bytes: number): Promise<(Buffer | null)[]> {
-        if (paths.length === 0) return [];
+        const batches = splitByWslOutput(paths, base64Length(bytes) + 2);
+        const parts = await mapBounded(batches, WSL_READ_CONCURRENCY, batch => this.readHeadBatch(batch, bytes));
+        return parts.flat();
+    }
+
+    /** 1 回のスクリプトで各ファイルの先頭を読む。1 ファイル 1 行で、Y の後に base64 の先頭。読めなければ N。 */
+    private async readHeadBatch(paths: string[], bytes: number): Promise<(Buffer | null)[]> {
         let lines: string[];
         try {
             const out = await this.run(
@@ -875,11 +904,12 @@ class WslCleanupProbe implements CleanupProbe {
         });
     }
 
+    /**
+     * WSL_READ_BATCH_SIZE 件までで、1 回のスクリプトの出力が抑えられる数ずつ読む（1 ファイルの出力は Y、base64 の
+     * 先頭、空白、base64 の末尾、改行）。スクリプトが失敗したまとまりのファイルだけを null にする。
+     */
     async readHeadTails(paths: string[], bytes: number): Promise<(FileHeadTail | null)[]> {
-        const batches: string[][] = [];
-        for (let i = 0; i < paths.length; i += WSL_READ_BATCH_SIZE) {
-            batches.push(paths.slice(i, i + WSL_READ_BATCH_SIZE));
-        }
+        const batches = splitByWslOutput(paths, 2 * base64Length(bytes) + 3, WSL_READ_BATCH_SIZE);
         const parts = await mapBounded(batches, WSL_READ_CONCURRENCY, batch => this.readHeadTailBatch(batch, bytes));
         return parts.flat();
     }
@@ -941,17 +971,18 @@ class WslCleanupProbe implements CleanupProbe {
         return dirs.map((_, i) => (lines[i] === 'Y' ? true : lines[i] === 'N' ? false : null));
     }
 
+    /** 一致するファイルを 1 回のスクリプトで一覧し、内容は readHeads で出力を抑えたまとまりごとに読む。 */
     async readNested(root: string, depth: number, suffix: string[], maxBytes: number): Promise<NestedFiles> {
         const level = depth + suffix.length;
         let raw: Buffer;
         try {
+            // Y の後に一致したファイルのパスを NUL 区切りで並べる。root が実ディレクトリでなければ N。
             raw = await this.run(
                 [
                     `r=${shellQuote(root)}`,
                     `if [ -d "$r" ] && [ ! -L "$r" ]; then`,
                     `printf 'Y\\0'`,
-                    `find -P "$r" -mindepth ${level} -maxdepth ${level} -type f -path ${shellQuote(`*/${suffix.join('/')}`)} -print0 2>/dev/null |`,
-                    `while IFS= read -r -d '' f; do printf '%s\\t' "$f"; head -c ${maxBytes} -- "$f" 2>/dev/null | base64 | tr -d '\\n'; printf '\\0'; done`,
+                    `find -P "$r" -mindepth ${level} -maxdepth ${level} -type f -path ${shellQuote(`*/${suffix.join('/')}`)} -print0 2>/dev/null`,
                     `else printf 'N\\0'; fi`,
                 ].join('\n')
             );
@@ -964,16 +995,11 @@ class WslCleanupProbe implements CleanupProbe {
         if (records[0] !== 'Y') {
             return { files: [] };
         }
-        const files: NestedFile[] = [];
-        for (const record of records.slice(1)) {
-            const tab = record.lastIndexOf('\t');
-            if (tab <= 0) continue;
-            files.push({
-                path: record.slice(0, tab),
-                text: Buffer.from(record.slice(tab + 1), 'base64').toString('utf8'),
-            });
-        }
-        return { files };
+        const paths = records.slice(1).filter(path => path.length > 0);
+        const heads = await this.readHeads(paths, maxBytes);
+        return {
+            files: paths.map((path, i): NestedFile => ({ path, text: heads[i]?.toString('utf8') ?? null })),
+        };
     }
 
     async realPaths(paths: string[]): Promise<(string | null)[]> {

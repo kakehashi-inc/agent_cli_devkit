@@ -391,6 +391,9 @@ export interface FixedFileRow {
     empty?: boolean;
     // effective の判定結果。
     effective?: boolean;
+    // 先頭の 1 つだけが有効になる section の有効な行で、行の実ファイルを削除すると有効になるファイルの名前。
+    // 同じ行の大文字小文字だけ違う別のファイルのこともある。何も有効にならなければ持たない。
+    nextEffectiveName?: string;
     // 同じ実体を指す他の行の key。
     aliasKeys?: string[];
     // 正式名と大文字小文字だけ違う、行の実ファイル以外のファイルの名前。exactNames でない section では CLI が

@@ -161,6 +161,8 @@ export default {
             'Disabled packages cannot be shown because the file that keeps them (~/.pi/agent/settings-disabled-packages.json) is malformed. Until you fix or delete this file, packages cannot be enabled, disabled, removed, or installed.',
         filteredNote:
             'settings.json limits which resources are loaded from this package. The limits are kept when you disable and re-enable it.',
+        registrationOnlyRemoved:
+            'pi would pass this source to npm or git as an option, so only the registration was removed, without running pi. Any installed files were not deleted.',
         sourceHelp:
             'Installs a package with pi install and adds it to packages in settings.json. Prefix npm packages with npm: and Git repositories with git:, or give an https:// or ssh:// URL; add @ to pick a version, branch, or tag. Give local folders as absolute paths.',
         sourceFormats:

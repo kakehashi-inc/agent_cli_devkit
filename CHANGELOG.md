@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - Opening or refreshing OpenCode screens no longer adds lines to OpenCode's log file.
 - Saving an instruction file that exists only under a name differing in letter case now renames that file to the standard name, and never a folder with a similar name.
+- When deleting an instruction file, the confirmation now names the file that actually takes effect next, including a file whose name differs only in letter case, and no longer names a file that only links to the deleted one.
+- Cleanup in WSL distributions now reads session details even when there are very many or very large session files, instead of treating all of them as unreadable.
 
 ## [0.7.0] - 2026-11-06
 

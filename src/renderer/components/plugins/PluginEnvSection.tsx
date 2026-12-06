@@ -109,7 +109,8 @@ export const PluginEnvSection: React.FC<Props> = ({ api, env, onNotify, onBusyCh
             // 確認画面で一緒に削除されると示した名前を渡し、それを超える削除は行わせない。
             const result = await api.uninstall(env, target.id, target.sameRepoPlugins ?? []);
             if (result.ok) {
-                onNotify(t('pluginManager.uninstallSuccess'), 'success');
+                if (result.noticeKey) onNotify(t(result.noticeKey), 'warning');
+                else onNotify(t('pluginManager.uninstallSuccess'), 'success');
                 await load();
             } else {
                 console.error('Plugin uninstall failed:', result.message);

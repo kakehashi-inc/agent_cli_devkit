@@ -493,6 +493,8 @@ export interface PluginOpResult {
     message?: string;
     // message が機械コードのとき、その文言へ埋め込む値（invalid-disabled-file の file など）。
     messageParams?: Record<string, string>;
+    // 成功したが利用者に知らせることがあるときの文言の i18n キー（全キー）。成功の通知の代わりに警告として出す。
+    noticeKey?: string;
 }
 
 // GUI 側の機能出し分け（agent ごとの constants で宣言する registry）

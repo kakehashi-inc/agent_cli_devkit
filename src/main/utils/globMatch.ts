@@ -11,11 +11,14 @@
  * - 空のパターン（空のパスにだけ一致する）
  * - パターンの `<名前>/..` の打ち消し
  *
+ * 文字クラスは minimatch と同じく扱う。範囲がすべて逆転して要素の無い文字クラスは、否定でも何にも一致しない。
+ * 否定でない文字クラスの先頭のエスケープした `^`（`[\^a]` など）は、否定の印として働く。ワイルドカードと 2 文字以上か
+ * 否定の文字クラスの無いセグメントは文字列のまま比べ、その中の 1 文字の文字クラス（`[.]`・`[\^]` など）はその文字にする。
  * `.` で始まるセグメントには、`.` で始まるパターンのセグメントだけが一致し、`**` もたどらない。
  * パスとパターンは連続する `/` を 1 つの区切りとして扱い、パスの末尾の `/` は無視する。
  * 拡張 glob（`+(a|b)` など）と POSIX 文字クラス（`[[:alpha:]]` など）は展開せず、文字として扱う。
- * これらと、文字クラスの先頭でエスケープした `^`・範囲の逆転した否定の文字クラス・1000 件を超える数の並びでは、
- * minimatch と結果が異なることがある。
+ * これらと、1000 件を超える展開（100 件以上の数の並びは minimatch が展開せずに比べる）では、minimatch と結果が
+ * 異なることがある。
  */
 
 const GLOBSTAR = Symbol('globstar');
@@ -184,9 +187,9 @@ function escapeRegExp(text: string): string {
     return text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
 }
 
-/** 正規表現の文字クラスの中で意味を持つ文字をエスケープする。 */
+/** 正規表現の文字クラスの中で意味を持つ文字のうち `[`・`]`・`\`・`-` をエスケープする（`^` は minimatch と同じく残す）。 */
 function escapeClassChar(char: string): string {
-    return /[\\\]^[-]/.test(char) ? `\\${char}` : char;
+    return /[[\]\\-]/.test(char) ? `\\${char}` : char;
 }
 
 /** start の `[` から文字クラスを読む。閉じていなければ null。 */
@@ -200,8 +203,9 @@ function readClass(chars: readonly string[], start: number): { source: string; e
         let char = chars[i];
         if (char === ']' && !first) {
             const inner = members.join('');
-            if (negated) return { source: `[^${inner}/]`, end: i };
-            return { source: inner === '' ? '(?!)' : `[${inner}]`, end: i };
+            if (inner === '') return { source: '(?!)', end: i };
+            // 否定でなくても inner の先頭が `^` なら、正規表現の否定の文字クラスになる（minimatch と同じ）。
+            return { source: negated ? `[^${inner}/]` : `[${inner}]`, end: i };
         }
         first = false;
         if (char === '\\' && i + 1 < chars.length) {
@@ -216,9 +220,10 @@ function readClass(chars: readonly string[], start: number): { source: string; e
             high = chars[next];
             next += 1;
         }
-        if (high === null) {
+        // 両端が同じ範囲は 1 文字にし、逆転した範囲は除く（minimatch と同じ）。
+        if (high === null || high === char) {
             members.push(escapeClassChar(char));
-        } else if ((char.codePointAt(0) ?? 0) <= (high.codePointAt(0) ?? 0)) {
+        } else if ((char.codePointAt(0) ?? 0) < (high.codePointAt(0) ?? 0)) {
             members.push(`${escapeClassChar(char)}-${escapeClassChar(high)}`);
         }
         i = next;
@@ -226,9 +231,56 @@ function readClass(chars: readonly string[], start: number): { source: string; e
     return null;
 }
 
-/** パターンの 1 セグメントを、文字列（ワイルドカードが無いもの）か正規表現にする。 */
+/** start の `[` で始まる文字クラスを閉じる `]` の位置。閉じていなければ -1。 */
+function classEnd(part: string, start: number): number {
+    let i = start + 1;
+    if (part[i] === '!' || part[i] === '^') i += 1;
+    for (let first = true; i < part.length; i += 1, first = false) {
+        if (part[i] === ']' && !first) return i;
+        if (part[i] === '\\') i += 1;
+    }
+    return -1;
+}
+
+/**
+ * セグメントを minimatch と同じく文字列のまま比べるなら、その文字列を返す。ワイルドカード、否定か 2 文字以上の
+ * 文字クラス、拡張 glob の形を含めば null。1 文字の文字クラス（先頭の `\` を除いて 1 文字）はその文字にする。
+ */
+function literalSegment(part: string): string | null {
+    if (part === '+()' || part === '@()') return part;
+    let literal = '';
+    for (let i = 0; i < part.length; i += 1) {
+        const char = part[i];
+        if (char === '\\') {
+            i += 1;
+            literal += part[i] ?? char;
+        } else if (char === '*' || char === '?') {
+            return null;
+        } else if (char === '[') {
+            const close = classEnd(part, i);
+            if (close === -1) {
+                literal += char;
+                continue;
+            }
+            let body = part.slice(i + 1, close);
+            if (body.startsWith('\\')) body = body.slice(1);
+            if (Array.from(body).length !== 1 || part[i + 1] === '!' || part[i + 1] === '^') return null;
+            literal += body;
+            i = close;
+        } else if ('+@!'.includes(char) && part[i + 1] === '(' && part.includes(')', i + 2)) {
+            return null;
+        } else {
+            literal += char;
+        }
+    }
+    return literal;
+}
+
+/** パターンの 1 セグメントを、文字列（文字列のまま比べるもの）か正規表現にする。 */
 function compilePart(part: string): GlobPart {
     if (part === '**') return GLOBSTAR;
+    const literalText = literalSegment(part);
+    if (literalText !== null) return literalText;
     const chars = Array.from(part);
     let source = '';
     let literal = '';

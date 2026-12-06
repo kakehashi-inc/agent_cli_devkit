@@ -102,20 +102,12 @@ export const FixedFileSetSection: React.FC<ProfileSectionProps<FixedFileSetSecti
     );
     const nameOfKey = (key: string) => labels.get(key) ?? key;
 
-    /** 先頭の 1 つだけが有効になる判定で、row の次に有効になり得る行か。 */
-    const isNextCandidate = (item: FixedFileRow): boolean =>
-        section.effective === 'firstExisting'
-            ? item.state === 'ok' || item.state === 'not-utf8'
-            : item.state === 'ok' && !item.empty;
-
     /** 行を削除するときの確認ダイアログの注記。 */
     const deletionNotes = (row: FixedFileRow): string[] => {
         const notes: string[] = [];
         if (section.sharedWarningKey) notes.push(t(section.sharedWarningKey));
-        const firstOnly = section.effective === 'firstNonEmpty' || section.effective === 'firstExisting';
-        if (firstOnly && row.effective) {
-            const nextRow = rows.slice(rows.indexOf(row) + 1).find(isNextCandidate);
-            if (nextRow) notes.push(t('common.profile.fixed.effectiveMoves', { name: baseNameOf(nextRow.rel) }));
+        if (row.nextEffectiveName) {
+            notes.push(t('common.profile.fixed.effectiveMoves', { name: row.nextEffectiveName }));
         }
         if (row.aliasKeys && row.aliasKeys.length > 0) {
             notes.push(t('common.profile.fixed.aliasDeleted', { names: row.aliasKeys.map(nameOfKey).join(', ') }));
@@ -343,6 +335,9 @@ export const FixedFileSetSection: React.FC<ProfileSectionProps<FixedFileSetSecti
                         ? [
                               ...(pendingDelete.isLink ? ['delete-link-only'] : []),
                               ...(section.sharedWarningKey ? ['delete-shared-file'] : []),
+                              ...(pendingDelete.nextEffectiveName
+                                  ? [`delete-effective-moves:${pendingDelete.nextEffectiveName}`]
+                                  : []),
                           ]
                         : null
                 }
