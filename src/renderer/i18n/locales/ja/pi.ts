@@ -8,9 +8,9 @@ export default {
         cleanup: 'pi クリーンアップ',
     },
     noEnvironment:
-        'pi が見つかりません。pi coding agent を導入して一度起動し、~/.pi/agent を作成してから、「再取得」を押してください。',
+        'pi の環境が見つかりません。pi コマンドが使え、かつホームに .pi/agent フォルダーがある環境（この端末または WSL）を対象にします。準備ができたら「再取得」を押してください。',
     dashboard: {
-        group: 'pi（コーディングエージェント）',
+        group: 'pi（coding agent）',
         mcpDesc: 'pi が使うユーザー単位の MCP サーバーを有効化/無効化/並べ替えします。',
         assetsDesc: 'pi のスキルとプロンプトテンプレート（コマンド）を管理します。',
         pluginsDesc: 'npm・Git・ローカルの pi パッケージと、~/.pi/agent/extensions のローカルの拡張を管理します。',

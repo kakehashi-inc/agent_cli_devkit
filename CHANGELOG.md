@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-06
+
 ### Added
 
 - A pi group for the pi coding agent, starting with an MCP screen that enables, disables, and reorders pi's MCP servers.

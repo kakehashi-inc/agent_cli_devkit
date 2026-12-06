@@ -1,12 +1,24 @@
-import { PI_CLI_COMMAND } from '../../../shared/agents/pi/constants';
+import { stat } from 'fs/promises';
+import { homedir } from 'os';
+import { join } from 'path';
+import { PI_AGENT_DIR, PI_CLI_COMMAND } from '../../../shared/agents/pi/constants';
 import type { PiEnvironment } from '../../../shared/agents/pi/types';
 import type { AgentCliRunner } from '../common/cli/AgentCliRunner';
 
-// pi --version の出力の最初の行（バージョンだけを出す）。同じ名前の別のコマンドと見分けるため、semver の形だけを受け付ける。
-const PI_VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+/** 選んだ環境で pi コマンドが見つかるかを、pi を実行せずに返す（結果はキャッシュ）。 */
+export async function piCliAvailable(runner: AgentCliRunner, env: PiEnvironment): Promise<boolean> {
+    return runner.resolveCli(env, PI_CLI_COMMAND);
+}
 
-/** 選んだ環境の pi --version の結果（キャッシュ）から、pi coding agent を実行できるかと、そのバージョンを返す。 */
-export async function piCliVersion(runner: AgentCliRunner, env: PiEnvironment): Promise<string | null> {
-    const { available, version } = await runner.checkCli(env, PI_CLI_COMMAND);
-    return available && version !== null && PI_VERSION.test(version) ? version : null;
+/**
+ * native を pi の環境として扱うかを返す。pi コマンドが見つかり、かつエージェントディレクトリ（PI_AGENT_DIR）がフォルダーであること。
+ * WSL distro は同じ条件を PI_WSL_CLI_TEST で調べる。
+ */
+export async function piNativeAvailable(runner: AgentCliRunner): Promise<boolean> {
+    if (!(await piCliAvailable(runner, { kind: 'native' }))) return false;
+    try {
+        return (await stat(join(homedir(), PI_AGENT_DIR))).isDirectory();
+    } catch {
+        return false;
+    }
 }

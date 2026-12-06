@@ -31,6 +31,8 @@ interface Options {
     disabledRel: string;
     rootKey: string;
     wslTest: string;
+    // 指定すると、false を返す間は native 環境を一覧に出さない。
+    nativeAvailable?: () => Promise<boolean>;
     // 設定ファイルと sidecar ファイルの読み方。
     // 'jsonc'（既定）: コメントと末尾カンマを許し、空白だけのファイルを空の設定として読む。
     // 'strict': 先頭の BOM を除いた内容を JSON として読む。空（0 文字）や空白だけのファイルも形式の正しくないファイルとする。
@@ -66,7 +68,10 @@ export class JsonMcpManager {
     }
 
     async getEnvironments(): Promise<McpEnvInfo[]> {
-        const result: McpEnvInfo[] = [await this.buildEnvInfo({ kind: 'native' }, this.nativeLabel())];
+        const result: McpEnvInfo[] = [];
+        if (!this.options.nativeAvailable || (await this.options.nativeAvailable())) {
+            result.push(await this.buildEnvInfo({ kind: 'native' }, this.nativeLabel()));
+        }
         const distros = await this.detector.getDistrosWithTest(this.options.wslTest);
         for (const distro of distros) {
             result.push(await this.buildEnvInfo({ kind: 'wsl', distro: distro.distro }, distro.distro));

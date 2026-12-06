@@ -40,7 +40,7 @@ import {
 import { guardEdit, isJsonRecord, readStrictJsonFile, sidecarChange } from '../common/json/jsonConfigFile';
 import { HomeFs } from '../common/wsl/HomeFs';
 import { WslDetector } from '../common/wsl/WslDetector';
-import { piCliVersion } from './piCli';
+import { piCliAvailable, piNativeAvailable } from './piCli';
 import {
     hasOptionLikeValue,
     isAcceptedInstallSource,
@@ -144,12 +144,11 @@ export class PiPluginManager {
 
     async getEnvironments(): Promise<{ env: PiEnvironment; label: string }[]> {
         const result: { env: PiEnvironment; label: string }[] = [];
-        if ((await piCliVersion(this.runner, { kind: 'native' })) !== null) {
+        if (await piNativeAvailable(this.runner)) {
             result.push({ env: { kind: 'native' }, label: this.nativeLabel() });
         }
         for (const distro of await this.detector.getDistrosWithTest(PI_WSL_CLI_TEST)) {
-            const env: PiEnvironment = { kind: 'wsl', distro: distro.distro };
-            if ((await piCliVersion(this.runner, env)) !== null) result.push({ env, label: distro.distro });
+            result.push({ env: { kind: 'wsl', distro: distro.distro }, label: distro.distro });
         }
         return result;
     }
@@ -551,17 +550,17 @@ export class PiPluginManager {
     // ---- 一覧 ----
 
     async list(env: PiEnvironment): Promise<PluginEnvReport> {
-        const version = await piCliVersion(this.runner, env);
+        const cliAvailable = await piCliAvailable(this.runner, env);
         const base: PluginEnvReport = {
             env,
             label: env.kind === 'wsl' ? (env.distro ?? 'WSL') : this.nativeLabel(),
-            cliAvailable: version !== null,
-            cliVersion: version,
+            cliAvailable,
+            cliVersion: null,
             plugins: [],
             marketplaces: [],
             capabilities: PI_PLUGIN_CAPABILITIES,
         };
-        if (version === null) return base;
+        if (!cliAvailable) return base;
         try {
             const fs = this.fsFor(env);
             const { state: settings, root } = await this.readSettings(fs);
@@ -631,7 +630,7 @@ export class PiPluginManager {
             if (!isAcceptedInstallSource(trimmed, windows) || !validateOperand(trimmed)) {
                 return { ok: false, message: 'invalid-package-source' };
             }
-            if ((await piCliVersion(this.runner, env)) === null) return { ok: false, message: 'cli-unavailable' };
+            if (!(await piCliAvailable(this.runner, env))) return { ok: false, message: 'cli-unavailable' };
             await this.readSettings(fs);
             if (!(await this.readDisabled(fs))) return INVALID_DISABLED_FILE;
             const result = await this.runPackageCommand(env, 'install', trimmed);
@@ -705,7 +704,7 @@ export class PiPluginManager {
             await commitConfigChanges(fs, this.registrationRemovalChanges(settings, disabled, isTarget, identityOf));
             return { ok: true, noticeKey: 'pi.plugins.registrationOnlyRemoved' };
         }
-        if ((await piCliVersion(this.runner, env)) === null) return { ok: false, message: 'cli-unavailable' };
+        if (!(await piCliAvailable(this.runner, env))) return { ok: false, message: 'cli-unavailable' };
         const parsed = parsePiPackageSource(source);
         const cliSource = parsed.type === 'local' ? resolvePiPath(parsed.path, context) : source;
         if (cliSource === null || !validateOperand(cliSource)) return { ok: false, message: 'invalid-id' };

@@ -438,7 +438,7 @@ const SettingsSection: React.FC<{
 
 export const SettingsManagerView: React.FC<Props> = ({ agentId, api, profileApi }) => {
     const { t } = useTranslation();
-    const { environments, loading, reloadNonce, load } = useAgentEnvironments(
+    const { environments, loading, loadFailed, reloadNonce, load } = useAgentEnvironments(
         agentId,
         api,
         'Failed to load settings environments:'
@@ -460,8 +460,9 @@ export const SettingsManagerView: React.FC<Props> = ({ agentId, api, profileApi 
         );
     }
 
-    const nativeEnvs = environments.filter(item => item.env.kind === 'native');
-    const wslEnvs = environments.filter(item => item.env.kind === 'wsl');
+    const shownEnvs = loadFailed ? [] : environments;
+    const nativeEnvs = shownEnvs.filter(item => item.env.kind === 'native');
+    const wslEnvs = shownEnvs.filter(item => item.env.kind === 'wsl');
 
     return (
         <Box sx={{ p: 3 }}>
@@ -484,10 +485,16 @@ export const SettingsManagerView: React.FC<Props> = ({ agentId, api, profileApi 
                 </Button>
             </Box>
 
-            {environments.length === 0 && (
-                <Alert severity='info' sx={{ mb: 2 }}>
-                    {t(`${agentId}.noEnvironment`)}
+            {loadFailed ? (
+                <Alert severity='error' sx={{ mb: 2 }}>
+                    {t('common.environmentsError')}
                 </Alert>
+            ) : (
+                shownEnvs.length === 0 && (
+                    <Alert severity='info' sx={{ mb: 2 }}>
+                        {t(`${agentId}.noEnvironment`)}
+                    </Alert>
+                )
             )}
             {nativeEnvs.map(item => (
                 <Box key={`${agentId}:${envId(item.env)}`} sx={{ mb: 4 }}>

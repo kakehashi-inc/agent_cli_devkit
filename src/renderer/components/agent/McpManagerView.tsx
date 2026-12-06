@@ -336,7 +336,7 @@ const McpSection: React.FC<SectionProps> = ({ agentId, api, info, onNotify, relo
 export const McpManagerView: React.FC<Props> = ({ agentId, api }) => {
     const { t } = useTranslation();
     // 更新中は環境セクションを表示したまま読み直す。
-    const { environments, loading, refreshing, reloadNonce, load } = useAgentEnvironments<McpEnvInfo>(
+    const { environments, loading, refreshing, loadFailed, reloadNonce, load } = useAgentEnvironments<McpEnvInfo>(
         agentId,
         api,
         'Failed to load MCP environments:'
@@ -359,8 +359,9 @@ export const McpManagerView: React.FC<Props> = ({ agentId, api }) => {
         );
     }
 
-    const nativeEnvs = environments.filter(e => e.env.kind === 'native');
-    const wslEnvs = environments.filter(e => e.env.kind === 'wsl');
+    const shownEnvs = loadFailed ? [] : environments;
+    const nativeEnvs = shownEnvs.filter(e => e.env.kind === 'native');
+    const wslEnvs = shownEnvs.filter(e => e.env.kind === 'wsl');
 
     return (
         <Box sx={{ p: 3 }}>
@@ -378,10 +379,16 @@ export const McpManagerView: React.FC<Props> = ({ agentId, api }) => {
                 </Button>
             </Box>
 
-            {environments.length === 0 && (
-                <Alert severity='info' sx={{ mb: 2 }}>
-                    {t(`${agentId}.noEnvironment`)}
+            {loadFailed ? (
+                <Alert severity='error' sx={{ mb: 2 }}>
+                    {t('common.environmentsError')}
                 </Alert>
+            ) : (
+                shownEnvs.length === 0 && (
+                    <Alert severity='info' sx={{ mb: 2 }}>
+                        {t(`${agentId}.noEnvironment`)}
+                    </Alert>
+                )
             )}
             {nativeEnvs.map(info => (
                 <Box key={`${agentId}:${envId(info.env)}`}>

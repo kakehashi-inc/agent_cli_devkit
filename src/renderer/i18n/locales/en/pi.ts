@@ -8,7 +8,7 @@ export default {
         cleanup: 'pi Cleanup',
     },
     noEnvironment:
-        'pi was not found. Install the pi coding agent and run it once so that ~/.pi/agent exists, then press Refresh.',
+        'No pi environment was found. An environment (this computer or WSL) is used when the pi command is available and the home folder has a .pi/agent folder. When ready, press Refresh.',
     dashboard: {
         group: 'pi (coding agent)',
         mcpDesc: 'Enable/disable/reorder the user-level MCP servers used by pi.',

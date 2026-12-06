@@ -497,7 +497,7 @@ const CleanupSection: React.FC<{
 export const CleanupManagerView: React.FC<Props> = ({ agentId, api }) => {
     const { t } = useTranslation();
     // 更新中は環境セクションを表示したまま読み直し、行の展開を保つ。
-    const { environments, loading, refreshing, reloadNonce, load } = useAgentEnvironments(
+    const { environments, loading, refreshing, loadFailed, reloadNonce, load } = useAgentEnvironments(
         agentId,
         api,
         'Failed to load cleanup environments:'
@@ -513,8 +513,9 @@ export const CleanupManagerView: React.FC<Props> = ({ agentId, api }) => {
                 <Typography>{t('common.loading')}</Typography>
             </Box>
         );
-    const native = environments.filter(item => item.env.kind === 'native');
-    const wsl = environments.filter(item => item.env.kind === 'wsl');
+    const shownEnvs = loadFailed ? [] : environments;
+    const native = shownEnvs.filter(item => item.env.kind === 'native');
+    const wsl = shownEnvs.filter(item => item.env.kind === 'wsl');
     const notify: Notify = (message, severity) => setSnackbar({ open: true, message, severity });
     return (
         <Box sx={{ p: 3 }}>
@@ -537,10 +538,16 @@ export const CleanupManagerView: React.FC<Props> = ({ agentId, api }) => {
                     {t('common.refresh')}
                 </Button>
             </Box>
-            {environments.length === 0 && (
-                <Alert severity='info' sx={{ mb: 2 }}>
-                    {t(`${agentId}.noEnvironment`)}
+            {loadFailed ? (
+                <Alert severity='error' sx={{ mb: 2 }}>
+                    {t('common.environmentsError')}
                 </Alert>
+            ) : (
+                shownEnvs.length === 0 && (
+                    <Alert severity='info' sx={{ mb: 2 }}>
+                        {t(`${agentId}.noEnvironment`)}
+                    </Alert>
+                )
             )}
             {native.map(item => (
                 <Box key={`${agentId}:${envId(item.env)}`}>

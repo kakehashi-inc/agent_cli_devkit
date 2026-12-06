@@ -9,10 +9,12 @@ import {
 } from '../../../shared/agents/pi/constants';
 import type { McpEnvNotice } from '../../../shared/agents/pi/types';
 import { globMatch } from '../../utils/globMatch';
+import type { AgentCliRunner } from '../common/cli/AgentCliRunner';
 import { JsonMcpManager } from '../common/json/JsonMcpManager';
 import { readStrictJsonFile } from '../common/json/jsonConfigFile';
 import type { HomeFs } from '../common/wsl/HomeFs';
 import { WslDetector } from '../common/wsl/WslDetector';
+import { piNativeAvailable } from './piCli';
 
 /**
  * settings.json の extensions 配列の止める・戻す指定のうえで、組み込みの MCP の機能を pi が読み込むか。
@@ -53,12 +55,13 @@ async function piMcpNotices(fs: HomeFs): Promise<McpEnvNotice[]> {
  * エントリ自身の "enabled": false は書き換えず、一覧の行の注記にする。
  */
 export class PiMcpManager extends JsonMcpManager {
-    constructor(detector: WslDetector) {
+    constructor(detector: WslDetector, runner: AgentCliRunner) {
         super(detector, {
             configRel: PI_MCP_CONFIG_REL,
             disabledRel: PI_DISABLED_MCP_REL,
             rootKey: PI_MCP_SERVERS_KEY,
             wslTest: PI_WSL_CLI_TEST,
+            nativeAvailable: () => piNativeAvailable(runner),
             syntax: 'strict',
             entryEnabledKey: PI_MCP_ENTRY_ENABLED_KEY,
             environmentNotices: piMcpNotices,

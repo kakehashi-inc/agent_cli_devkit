@@ -34,6 +34,7 @@ export default {
         success: 'Success',
         loading: 'Loading...',
         refresh: 'Refresh',
+        environmentsError: 'Failed to load the environments. Press Refresh to try again.',
         assetSearchLabel: 'Search by name or description',
         settingsSearchLabel: 'Search by setting key, name, or description',
         assetSearchPlaceholder: 'Separate terms with spaces for an AND search',
@@ -455,7 +456,6 @@ export default {
         cliNotFound:
             'Plugin management is unavailable because the CLI command was not found in this environment. If you have just installed it, press Refresh.',
         noEnvironment: 'No environment with the CLI was found. Install the CLI, then press Refresh.',
-        environmentsError: 'Failed to load the environments. Press Refresh to try again.',
         cliVersion: 'CLI: {{version}}',
         listError: 'Failed to load the list',
         colName: 'Name',

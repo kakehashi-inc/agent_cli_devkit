@@ -29,17 +29,17 @@ export function registerPiIpcHandlers(
 ): void {
     runner.setCliEnvironment(PI_CLI_COMMAND, PI_CLI_ENVIRONMENT);
 
-    // refresh が true のときは WSL distro の検出結果（withCli のときは CLI の検出結果も）を破棄してから環境を列挙する
+    // refresh が true のときは CLI と WSL distro の検出結果を破棄してから環境を列挙する
     // （pi の導入・削除をアプリの再起動なしで反映するため）。
-    const listEnvironments = <T>(refresh: unknown, list: () => Promise<T>, withCli = false): Promise<T> => {
+    const listEnvironments = <T>(refresh: unknown, list: () => Promise<T>): Promise<T> => {
         if (refresh === true) {
-            if (withCli) runner.invalidate();
+            runner.invalidate();
             detector.invalidate();
         }
         return list();
     };
 
-    const mcp = new PiMcpManager(detector);
+    const mcp = new PiMcpManager(detector, runner);
     ipcMain.handle(PI_MCP_CHANNELS.GET_ENVIRONMENTS, (_, refresh: unknown) =>
         listEnvironments(refresh, () => mcp.getEnvironments())
     );
@@ -53,7 +53,7 @@ export function registerPiIpcHandlers(
         mcp.reorderDisabledMCPServers(env, names)
     );
 
-    const asset = new PiAssetManager(detector);
+    const asset = new PiAssetManager(detector, runner);
     ipcMain.handle(PI_ASSET_CHANNELS.GET_ENVIRONMENTS, (_, refresh: unknown) =>
         listEnvironments(refresh, () => asset.getEnvironments())
     );
@@ -86,7 +86,7 @@ export function registerPiIpcHandlers(
 
     const plugin = new PiPluginManager(detector, runner);
     ipcMain.handle(PI_PLUGIN_CHANNELS.GET_ENVIRONMENTS, (_, refresh: unknown) =>
-        listEnvironments(refresh, () => plugin.getEnvironments(), true)
+        listEnvironments(refresh, () => plugin.getEnvironments())
     );
     ipcMain.handle(PI_PLUGIN_CHANNELS.LIST, (_, env: PiEnvironment) => plugin.list(env));
     ipcMain.handle(PI_PLUGIN_CHANNELS.CATALOG, (_, env: PiEnvironment) => plugin.catalog(env));
@@ -105,7 +105,7 @@ export function registerPiIpcHandlers(
         plugin.removeMarketplace(env, name)
     );
 
-    const settings = new PiSettingsManager(detector);
+    const settings = new PiSettingsManager(detector, runner);
     ipcMain.handle(PI_SETTINGS_CHANNELS.GET_ENVIRONMENTS, (_, refresh: unknown) =>
         listEnvironments(refresh, () => settings.getEnvironments())
     );
@@ -118,7 +118,7 @@ export function registerPiIpcHandlers(
         settings.writeRaw(env, raw, baseRevision)
     );
 
-    const cleanup = new PiCleanupManager(detector);
+    const cleanup = new PiCleanupManager(detector, runner);
     ipcMain.handle(PI_CLEANUP_CHANNELS.GET_ENVIRONMENTS, (_, refresh: unknown) =>
         listEnvironments(refresh, () => cleanup.getEnvironments())
     );

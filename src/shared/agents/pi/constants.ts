@@ -1,4 +1,5 @@
 import type { CleanupCandidateSpec, PluginCapabilities, SettingsFieldSpec } from '../types';
+import { wslCliTest } from '../wsl';
 
 // pi coding agent のエージェントディレクトリ。pi の既定の場所に固定し、PI_CODING_AGENT_DIR や --agent-dir で
 // 指定した別の場所は扱わない。
@@ -42,8 +43,8 @@ export const PI_CLI_ENVIRONMENT: Readonly<Record<string, string>> = {
     GIT_SSH_COMMAND: 'ssh -o BatchMode=yes',
     FORCE_COLOR: '0',
 };
-// WSL distro の検出はエージェントディレクトリの有無で行う。
-export const PI_WSL_CLI_TEST = `test -d ~/${PI_AGENT_DIR}`;
+// WSL distro の検出は、pi コマンドが見つかり、かつエージェントディレクトリがあることで行う（pi は実行しない）。
+export const PI_WSL_CLI_TEST = `${wslCliTest(PI_CLI_COMMAND)} && test -d ~/${PI_AGENT_DIR}`;
 
 export const PI_MCP_CHANNELS = {
     GET_ENVIRONMENTS: 'pi-mcp:get-environments',

@@ -8,10 +8,12 @@ import type {
     PiEnvironment,
 } from '../../../shared/agents/pi/types';
 import { RECURSIVE_ASSET_MAX_DEPTH } from '../common/assets/assetScan';
+import type { AgentCliRunner } from '../common/cli/AgentCliRunner';
 import { MarkdownAssetManager } from '../common/assets/MarkdownAssetManager';
 import { readPiFrontmatter } from '../common/profile/profileValidators';
 import type { HomeFs } from '../common/wsl/HomeFs';
 import { WslDetector } from '../common/wsl/WslDetector';
+import { piNativeAvailable } from './piCli';
 import { isEnabledByPiOverrides, readPiResourceOverrides, type PiResourceOverrides } from './piResourceOverrides';
 
 const SKILL_ENTRY_FILE = 'SKILL.md';
@@ -44,10 +46,11 @@ function structuralReason(entry: AssetEntry, rootEntry: boolean): AssetNotLoaded
  * - pi が使う名前（frontmatter の name、無ければフォルダーの名前）が重なる行に、その名前を付ける。
  */
 export class PiAssetManager extends MarkdownAssetManager {
-    constructor(detector: WslDetector) {
+    constructor(detector: WslDetector, runner: AgentCliRunner) {
         super(detector, {
             id: 'pi',
             wslTest: PI_WSL_CLI_TEST,
+            nativeAvailable: () => piNativeAvailable(runner),
             roots: {
                 skills: [
                     {

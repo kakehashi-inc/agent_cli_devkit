@@ -95,7 +95,7 @@ export const PluginManagerView: React.FC<Props> = ({ titleKey, descKey, api, noE
 
             {loadFailed ? (
                 <Alert severity='error' sx={{ mb: 2 }}>
-                    {t('pluginManager.environmentsError')}
+                    {t('common.environmentsError')}
                 </Alert>
             ) : (
                 shownEnvs.length === 0 && (

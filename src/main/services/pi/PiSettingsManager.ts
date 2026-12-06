@@ -6,8 +6,10 @@ import {
     SETTINGS_FIELDS,
 } from '../../../shared/agents/pi/constants';
 import type { SettingsFieldValue } from '../../../shared/agents/pi/types';
+import type { AgentCliRunner } from '../common/cli/AgentCliRunner';
 import { JsonSettingsManager } from '../common/json/JsonSettingsManager';
 import { WslDetector } from '../common/wsl/WslDetector';
+import { piNativeAvailable } from './piCli';
 import { piSessionDirSetting } from './piPaths';
 
 /**
@@ -58,10 +60,11 @@ function piFieldNotices(root: Record<string, unknown>): Record<string, string> {
  * 空のファイルは空の設定とする。タイムアウトの文字列の値は pi が使う数値で表示する。
  */
 export class PiSettingsManager extends JsonSettingsManager {
-    constructor(detector: WslDetector) {
+    constructor(detector: WslDetector, runner: AgentCliRunner) {
         super(detector, {
             configRel: PI_SETTINGS_REL,
             wslTest: PI_WSL_CLI_TEST,
+            nativeAvailable: () => piNativeAvailable(runner),
             fields: SETTINGS_FIELDS,
             syntax: 'strict',
             displayValues: withTimeoutNumbers,

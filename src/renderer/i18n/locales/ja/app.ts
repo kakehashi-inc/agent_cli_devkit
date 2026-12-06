@@ -34,6 +34,7 @@ export default {
         success: '成功',
         loading: '読み込み中...',
         refresh: '再取得',
+        environmentsError: '環境の一覧を取得できませんでした。「再取得」を押してやり直してください。',
         assetSearchLabel: '名前または説明を検索',
         settingsSearchLabel: '設定キー・項目名または説明を検索',
         assetSearchPlaceholder: '複数語はスペース区切りでAND検索',
@@ -453,7 +454,6 @@ export default {
         cliNotFound:
             'この環境では CLI コマンドが見つからないため、プラグイン管理を利用できません。導入した直後の場合は「再取得」を押してください。',
         noEnvironment: '対象の CLI を使える環境が見つかりません。CLI を導入してから「再取得」を押してください。',
-        environmentsError: '環境の一覧を取得できませんでした。「再取得」を押してやり直してください。',
         cliVersion: 'CLI: {{version}}',
         listError: '一覧の取得に失敗しました',
         colName: '名前',

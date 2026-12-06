@@ -600,7 +600,7 @@ const AssetSection: React.FC<{
 export const AssetManagerView: React.FC<Props> = ({ agentId, api, columns, profileApi, kinds = DEFAULT_KINDS }) => {
     const { t } = useTranslation();
     // 更新中は環境セクションを表示したまま読み直し、タブと検索語を保つ。
-    const { environments, loading, refreshing, reloadNonce, load } = useAgentEnvironments(
+    const { environments, loading, refreshing, loadFailed, reloadNonce, load } = useAgentEnvironments(
         agentId,
         api,
         'Failed to load asset manager environments:'
@@ -621,8 +621,9 @@ export const AssetManagerView: React.FC<Props> = ({ agentId, api, columns, profi
         );
     }
 
-    const nativeEnvs = environments.filter(item => item.env.kind === 'native');
-    const wslEnvs = environments.filter(item => item.env.kind === 'wsl');
+    const shownEnvs = loadFailed ? [] : environments;
+    const nativeEnvs = shownEnvs.filter(item => item.env.kind === 'native');
+    const wslEnvs = shownEnvs.filter(item => item.env.kind === 'wsl');
 
     return (
         <Box sx={{ p: 3 }}>
@@ -646,10 +647,16 @@ export const AssetManagerView: React.FC<Props> = ({ agentId, api, columns, profi
                 </Button>
             </Box>
 
-            {environments.length === 0 && (
-                <Alert severity='info' sx={{ mb: 2 }}>
-                    {t(`${agentId}.noEnvironment`)}
+            {loadFailed ? (
+                <Alert severity='error' sx={{ mb: 2 }}>
+                    {t('common.environmentsError')}
                 </Alert>
+            ) : (
+                shownEnvs.length === 0 && (
+                    <Alert severity='info' sx={{ mb: 2 }}>
+                        {t(`${agentId}.noEnvironment`)}
+                    </Alert>
+                )
             )}
             {nativeEnvs.map(item => (
                 <Box key={`${agentId}:${envId(item.env)}`}>
