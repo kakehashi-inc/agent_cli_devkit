@@ -25,7 +25,8 @@ const NATIVE_READ_CONCURRENCY = 8;
 const WSL_READ_BATCH_SIZE = 64;
 // WSL でファイルの内容を読むスクリプトを同時に実行する数の上限。
 const WSL_READ_CONCURRENCY = 3;
-// WSL でファイルの内容を読む 1 回のスクリプトの出力の見積もりの上限。wsl.exe の出力として受け取る上限より十分小さくする。
+// WSL でファイルの内容を読む 1 回のスクリプトで、読んだ内容の出力の見積もりの上限。wsl.exe の出力として受け取る上限より
+// 十分小さくする。
 const WSL_READ_OUTPUT_BUDGET = WSL_MAX_OUTPUT_BYTES / 8;
 
 /** 一覧のエントリ種別。シンボリックリンク・ジャンクション・特殊ファイルは 'other'（辿らない）。 */
@@ -178,22 +179,6 @@ async function mapBounded<T, R>(items: readonly T[], limit: number, work: (item:
     };
     await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
     return results;
-}
-
-/** bytes バイトを base64 にした長さ（改行を含まない）。 */
-function base64Length(bytes: number): number {
-    return 4 * Math.ceil(Math.max(0, bytes) / 3);
-}
-
-/**
- * items を、1 件あたりの出力が最大 perItemOutput バイトのとき 1 回のスクリプトの出力が WSL_READ_OUTPUT_BUDGET を
- * 超えず、件数が maxCount を超えないまとまりに分ける。1 件だけで WSL_READ_OUTPUT_BUDGET を超えるものも 1 件で 1 つにする。
- */
-function splitByWslOutput<T>(items: readonly T[], perItemOutput: number, maxCount = Infinity): T[][] {
-    const size = Math.max(1, Math.min(maxCount, Math.floor(WSL_READ_OUTPUT_BUDGET / Math.max(1, perItemOutput))));
-    const batches: T[][] = [];
-    for (let i = 0; i < items.length; i += size) batches.push(items.slice(i, i + size));
-    return batches;
 }
 
 // ============================================================
@@ -654,6 +639,127 @@ function runPosixShell(script: string): Promise<string> {
 // WSL distro（すべて distro 内のコマンドで判定・削除する）
 // ============================================================
 
+/** WSL で内容を読むファイル 1 件。index は読むファイルの並びでの位置、size はファイルの大きさ（分からなければ null）。 */
+interface WslPendingRead {
+    index: number;
+    size: number | null;
+}
+
+/**
+ * WSL でファイルの内容を読むスクリプトが出力する、ファイル 1 件の結果。
+ * - 'read': 読めた内容（先頭。末尾も読むときは先頭と末尾）。
+ * - 'none': 通常ファイルでない・読めない。
+ * - 'deferred': 出力を抑えるために読まなかった。size はファイルの大きさ。
+ */
+type WslReadRecord = { kind: 'read'; parts: Buffer[] } | { kind: 'none' } | { kind: 'deferred'; size: number };
+
+/** bytes バイトを base64 にした長さ（改行を含まない）。 */
+function base64Length(bytes: number): number {
+    return 4 * Math.ceil(Math.max(0, bytes) / 3);
+}
+
+/** adk_read（wslReadFunction）が、先頭（tails なら末尾も）の n バイトを読んだファイル 1 件に出力する長さ。 */
+function wslReadOutputBytes(n: number, tails: boolean): number {
+    return tails ? 2 * base64Length(n) + 3 : base64Length(n) + 2;
+}
+
+/**
+ * ファイルの先頭（tails なら末尾も）の bytes バイトを読むシェル関数 adk_read の定義。ファイル 1 件ごとに、読めれば Y の後に
+ * base64 の先頭（tails なら空白と base64 の末尾）、通常ファイルでなければ N を出力し、NUL で終える。
+ * checked のときは stat で大きさを調べ、読む大きさ（大きさと bytes の小さい方）の出力と、同じスクリプトで読んだ分の
+ * 出力の合計が WSL_READ_OUTPUT_BUDGET を超えるファイルは、読まずに S の後に大きさを出力する（まだ何も読んでいなければ
+ * 読む）。読む大きさは調べた大きさまでにするので、読んでいる間にファイルが伸びても出力は見積もりを超えない。
+ */
+function wslReadFunction(bytes: number, tails: boolean, checked: boolean): string {
+    const encode = (command: 'head' | 'tail') => `${command} -c "$adk_n" -- "$1" 2>/dev/null | base64 | tr -d '\\n'`;
+    return [
+        'adk_used=0',
+        'adk_read() {',
+        `    if [ ! -f "$1" ] || [ -L "$1" ]; then printf 'N\\0'; return; fi`,
+        `    adk_n=${bytes}`,
+        ...(checked
+            ? [
+                  '    adk_size=$(stat -c %s -- "$1" 2>/dev/null)',
+                  `    case $adk_size in ''|*[!0-9]*) printf 'N\\0'; return ;; esac`,
+                  '    if [ "$adk_size" -lt "$adk_n" ]; then adk_n=$adk_size; fi',
+                  `    adk_out=$(( (adk_n + 2) / 3 * 4 * ${tails ? 2 : 1} + ${tails ? 3 : 2} ))`,
+                  `    if [ "$adk_used" -gt 0 ] && [ $((adk_used + adk_out)) -gt ${WSL_READ_OUTPUT_BUDGET} ]; then`,
+                  `        printf 'S%s\\0' "$adk_size"; return`,
+                  '    fi',
+                  '    adk_used=$((adk_used + adk_out))',
+              ]
+            : []),
+        `    printf 'Y'; ${encode('head')}`,
+        ...(tails ? [`    printf ' '; ${encode('tail')}`] : []),
+        `    printf '\\0'`,
+        '}',
+    ].join('\n');
+}
+
+/** adk_read（wslReadFunction）が出力したファイル 1 件の結果を解釈する。解釈できないものは 'none'。 */
+function parseWslReadRecord(record: string, tails: boolean): WslReadRecord {
+    const deferred = /^S(\d+)$/.exec(record);
+    if (deferred) return { kind: 'deferred', size: Number(deferred[1]) };
+    if (!record.startsWith('Y')) return { kind: 'none' };
+    if (!tails) return { kind: 'read', parts: [Buffer.from(record.slice(1), 'base64')] };
+    const space = record.indexOf(' ');
+    if (space === -1) return { kind: 'none' };
+    return {
+        kind: 'read',
+        parts: [Buffer.from(record.slice(1, space), 'base64'), Buffer.from(record.slice(space + 1), 'base64')],
+    };
+}
+
+/**
+ * 読むファイルを、入力の順のまま maxCount 件までのまとまりに分ける。大きさの分かっているファイルは、読む大きさ
+ * （大きさと bytes の小さい方）の出力の合計が WSL_READ_OUTPUT_BUDGET を超えないようにし、1 件だけで超えるものは
+ * 1 件で 1 つにする。大きさの分からないファイルは件数だけで分ける（出力は adk_read が抑える）。
+ */
+function packWslReads(
+    items: readonly WslPendingRead[],
+    bytes: number,
+    tails: boolean,
+    maxCount: number
+): WslPendingRead[][] {
+    const batches: WslPendingRead[][] = [];
+    let current: WslPendingRead[] = [];
+    let output = 0;
+    for (const item of items) {
+        const estimate = item.size === null ? 0 : wslReadOutputBytes(Math.min(item.size, bytes), tails);
+        if (current.length > 0 && (current.length >= maxCount || output + estimate > WSL_READ_OUTPUT_BUDGET)) {
+            batches.push(current);
+            current = [];
+            output = 0;
+        }
+        current.push(item);
+        output += estimate;
+    }
+    if (current.length > 0) batches.push(current);
+    return batches;
+}
+
+/**
+ * バイト列のパスを bash の引数として書く。UTF-8 として読めるものは shellQuote と同じ形にし、それ以外は各バイトを
+ * $'\xHH' で書く（スクリプトは UTF-8 のテキストで渡すので、UTF-8 でないバイトはそのまま書けない）。
+ */
+function bashQuoteBytes(raw: Buffer): string {
+    const text = raw.toString('utf8');
+    if (Buffer.from(text, 'utf8').equals(raw)) return shellQuote(text);
+    return `$'${Array.from(raw, byte => `\\x${byte.toString(16).padStart(2, '0')}`).join('')}'`;
+}
+
+/** NUL 区切りの出力をバイト列のまま区切る。最後の NUL の後に何も無ければ、空の要素は加えない。 */
+function splitNul(raw: Buffer): Buffer[] {
+    const fields: Buffer[] = [];
+    let start = 0;
+    for (let at = raw.indexOf(0); at !== -1; at = raw.indexOf(0, start)) {
+        fields.push(raw.subarray(start, at));
+        start = at + 1;
+    }
+    if (start < raw.length) fields.push(raw.subarray(start));
+    return fields;
+}
+
 class WslCleanupProbe implements CleanupProbe {
     readonly os = 'linux' as const;
 
@@ -867,84 +973,74 @@ class WslCleanupProbe implements CleanupProbe {
         });
     }
 
-    /**
-     * 1 回のスクリプトの出力が抑えられる数ずつ読む（1 ファイルの出力は Y、base64 の先頭、改行）。
-     * スクリプトが失敗したまとまりのファイルだけを null にする。
-     */
+    /** すべてのファイルを 1 回のスクリプトで読み始める（readParts）。 */
     async readHeads(paths: string[], bytes: number): Promise<(Buffer | null)[]> {
-        const batches = splitByWslOutput(paths, base64Length(bytes) + 2);
-        const parts = await mapBounded(batches, WSL_READ_CONCURRENCY, batch => this.readHeadBatch(batch, bytes));
-        return parts.flat();
+        const files = paths.map(path => Buffer.from(path, 'utf8'));
+        const reads = await this.readParts(files, bytes, false, Infinity);
+        return reads.map(parts => parts?.[0] ?? null);
     }
 
-    /** 1 回のスクリプトで各ファイルの先頭を読む。1 ファイル 1 行で、Y の後に base64 の先頭。読めなければ N。 */
-    private async readHeadBatch(paths: string[], bytes: number): Promise<(Buffer | null)[]> {
-        let lines: string[];
-        try {
-            const out = await this.run(
-                paths
-                    .map(path => {
-                        const p = shellQuote(path);
-                        return (
-                            `if [ -f ${p} ] && [ ! -L ${p} ]; then printf 'Y'; ` +
-                            `head -c ${bytes} -- ${p} 2>/dev/null | base64 | tr -d '\\n'; ` +
-                            `else printf 'N'; fi; printf '\\n'`
-                        );
-                    })
-                    .join('\n')
-            );
-            lines = out.toString('utf8').split(/\r?\n/);
-        } catch (error) {
-            console.error(`Failed to read files (${this.distro}):`, error);
-            return paths.map(() => null);
-        }
-        return paths.map((_, i) => {
-            const line = lines[i] ?? '';
-            return line.startsWith('Y') ? Buffer.from(line.slice(1), 'base64') : null;
-        });
+    /** WSL_READ_BATCH_SIZE 件ずつのまとまりで読み始める（readParts）。 */
+    async readHeadTails(paths: string[], bytes: number): Promise<(FileHeadTail | null)[]> {
+        const files = paths.map(path => Buffer.from(path, 'utf8'));
+        const reads = await this.readParts(files, bytes, true, WSL_READ_BATCH_SIZE);
+        return reads.map(parts => (parts ? { head: parts[0], tail: parts[1] } : null));
     }
 
     /**
-     * WSL_READ_BATCH_SIZE 件までで、1 回のスクリプトの出力が抑えられる数ずつ読む（1 ファイルの出力は Y、base64 の
-     * 先頭、空白、base64 の末尾、改行）。スクリプトが失敗したまとまりのファイルだけを null にする。
+     * 各ファイル（パスはバイト列）の先頭（tails なら末尾も）の bytes バイトを読み、読めたものは内容（先頭、tails なら
+     * 先頭と末尾）、読めないものは null を入力の順に返す。pending を渡すと、そのファイルだけを読む。
+     * ファイルを入力の順のまま packWslReads でまとまりに分け、まとまりごとのスクリプトを WSL_READ_CONCURRENCY 個まで
+     * 同時に実行する。スクリプトが出力を抑えるために読まなかったファイルは、出力された大きさで分け直して読む。
+     * スクリプトが失敗したまとまりのファイルは null にする。
      */
-    async readHeadTails(paths: string[], bytes: number): Promise<(FileHeadTail | null)[]> {
-        const batches = splitByWslOutput(paths, 2 * base64Length(bytes) + 3, WSL_READ_BATCH_SIZE);
-        const parts = await mapBounded(batches, WSL_READ_CONCURRENCY, batch => this.readHeadTailBatch(batch, bytes));
-        return parts.flat();
+    private async readParts(
+        paths: Buffer[],
+        bytes: number,
+        tails: boolean,
+        maxCount: number,
+        pending: WslPendingRead[] = paths.map((_, index) => ({ index, size: null }))
+    ): Promise<(Buffer[] | null)[]> {
+        const results: (Buffer[] | null)[] = paths.map(() => null);
+        let rest = pending;
+        while (rest.length > 0) {
+            const deferred: WslPendingRead[] = [];
+            const batches = packWslReads(rest, bytes, tails, maxCount);
+            await mapBounded(batches, WSL_READ_CONCURRENCY, async batch => {
+                const files = batch.map(item => paths[item.index]);
+                const records = await this.readBatch(files, bytes, tails);
+                batch.forEach((item, i) => {
+                    const record = records[i];
+                    if (record.kind === 'deferred') deferred.push({ index: item.index, size: record.size });
+                    if (record.kind === 'read') results[item.index] = record.parts;
+                });
+            });
+            // 1 件も読み進められなかった場合は、残りを読めないものとして終える。
+            if (deferred.length === rest.length) break;
+            rest = deferred.sort((a, b) => a.index - b.index);
+        }
+        return results;
     }
 
-    /** 1 回のスクリプトで各ファイルの先頭と末尾を読む。1 ファイル 1 行で、Y の後に base64 の先頭、空白、base64 の末尾。 */
-    private async readHeadTailBatch(paths: string[], bytes: number): Promise<(FileHeadTail | null)[]> {
-        let lines: string[];
+    /**
+     * 1 回のスクリプトで各ファイルを adk_read（wslReadFunction）で読み、ファイルごとの結果を返す。読む大きさの上限での
+     * 出力の合計が WSL_READ_OUTPUT_BUDGET を超えうるまとまりだけ、ファイルの大きさを調べて出力を抑える。
+     * スクリプトが失敗した場合はすべて 'none'。
+     */
+    private async readBatch(paths: Buffer[], bytes: number, tails: boolean): Promise<WslReadRecord[]> {
+        const checked = paths.length * wslReadOutputBytes(bytes, tails) > WSL_READ_OUTPUT_BUDGET;
+        const script = [
+            wslReadFunction(bytes, tails, checked),
+            ...paths.map(path => `adk_read ${bashQuoteBytes(path)}`),
+        ];
+        let records: string[];
         try {
-            const out = await this.run(
-                paths
-                    .map(path => {
-                        const p = shellQuote(path);
-                        return (
-                            `if [ -f ${p} ] && [ ! -L ${p} ]; then printf 'Y'; ` +
-                            `head -c ${bytes} -- ${p} 2>/dev/null | base64 | tr -d '\\n'; printf ' '; ` +
-                            `tail -c ${bytes} -- ${p} 2>/dev/null | base64 | tr -d '\\n'; ` +
-                            `else printf 'N'; fi; printf '\\n'`
-                        );
-                    })
-                    .join('\n')
-            );
-            lines = out.toString('utf8').split(/\r?\n/);
+            records = (await this.run(script.join('\n'))).toString('latin1').split('\0');
         } catch (error) {
             console.error(`Failed to read files (${this.distro}):`, error);
-            return paths.map(() => null);
+            return paths.map(() => ({ kind: 'none' }));
         }
-        return paths.map((_, i) => {
-            const line = lines[i] ?? '';
-            const space = line.indexOf(' ');
-            if (!line.startsWith('Y') || space === -1) return null;
-            return {
-                head: Buffer.from(line.slice(1, space), 'base64'),
-                tail: Buffer.from(line.slice(space + 1), 'base64'),
-            };
-        });
+        return paths.map((_, i) => parseWslReadRecord(records[i] ?? '', tails));
     }
 
     async hasUndottedEntries(dirs: string[]): Promise<(boolean | null)[]> {
@@ -971,18 +1067,23 @@ class WslCleanupProbe implements CleanupProbe {
         return dirs.map((_, i) => (lines[i] === 'Y' ? true : lines[i] === 'N' ? false : null));
     }
 
-    /** 一致するファイルを 1 回のスクリプトで一覧し、内容は readHeads で出力を抑えたまとまりごとに読む。 */
+    /**
+     * 一致するファイルを 1 回のスクリプトで一覧しながら adk_read（wslReadFunction）で読む。出力を抑えるために読まなかった
+     * ファイルは、一覧で得たパスのバイト列のまま readParts で読む。
+     */
     async readNested(root: string, depth: number, suffix: string[], maxBytes: number): Promise<NestedFiles> {
         const level = depth + suffix.length;
         let raw: Buffer;
         try {
-            // Y の後に一致したファイルのパスを NUL 区切りで並べる。root が実ディレクトリでなければ N。
+            // Y の後に、一致したファイルごとにパスと adk_read の結果を NUL 区切りで並べる。root が実ディレクトリでなければ N。
             raw = await this.run(
                 [
                     `r=${shellQuote(root)}`,
+                    wslReadFunction(maxBytes, false, true),
                     `if [ -d "$r" ] && [ ! -L "$r" ]; then`,
                     `printf 'Y\\0'`,
-                    `find -P "$r" -mindepth ${level} -maxdepth ${level} -type f -path ${shellQuote(`*/${suffix.join('/')}`)} -print0 2>/dev/null`,
+                    `find -P "$r" -mindepth ${level} -maxdepth ${level} -type f -path ${shellQuote(`*/${suffix.join('/')}`)} -print0 2>/dev/null |`,
+                    `while IFS= read -r -d '' f; do printf '%s\\0' "$f"; adk_read "$f"; done`,
                     `else printf 'N\\0'; fi`,
                 ].join('\n')
             );
@@ -991,14 +1092,26 @@ class WslCleanupProbe implements CleanupProbe {
             // コマンドを実行できなかった場合は、読み取れたファイルが無いものとして返す（対象が無い場合と区別しない）。
             return { files: [] };
         }
-        const records = raw.toString('utf8').split('\0');
-        if (records[0] !== 'Y') {
+        const fields = splitNul(raw);
+        if (fields[0]?.toString('latin1') !== 'Y') {
             return { files: [] };
         }
-        const paths = records.slice(1).filter(path => path.length > 0);
-        const heads = await this.readHeads(paths, maxBytes);
+        const paths: Buffer[] = [];
+        const records: WslReadRecord[] = [];
+        for (let i = 1; i + 1 < fields.length; i += 2) {
+            paths.push(fields[i]);
+            records.push(parseWslReadRecord(fields[i + 1].toString('latin1'), false));
+        }
+        const deferred = records.flatMap((record, index) =>
+            record.kind === 'deferred' ? [{ index, size: record.size }] : []
+        );
+        const later = deferred.length > 0 ? await this.readParts(paths, maxBytes, false, Infinity, deferred) : [];
         return {
-            files: paths.map((path, i): NestedFile => ({ path, text: heads[i]?.toString('utf8') ?? null })),
+            files: paths.map((path, i): NestedFile => {
+                const record = records[i];
+                const head = record.kind === 'read' ? record.parts[0] : (later[i]?.[0] ?? null);
+                return { path: path.toString('utf8'), text: head ? head.toString('utf8') : null };
+            }),
         };
     }
 

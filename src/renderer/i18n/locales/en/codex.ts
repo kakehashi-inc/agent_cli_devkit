@@ -223,6 +223,9 @@ export default {
         permissions: {
             rulesTitle: 'Rule files',
         },
+        instructions: {
+            variants: '{{names}} also exist with only different letter case, but Codex does not read them.',
+        },
     },
     settings: {
         title: 'Codex Settings',

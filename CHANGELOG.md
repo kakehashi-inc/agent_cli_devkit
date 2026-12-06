@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Opening or refreshing OpenCode screens no longer adds lines to OpenCode's log file.
 - Saving an instruction file that exists only under a name differing in letter case now renames that file to the standard name, and never a folder with a similar name.
 - When deleting an instruction file, the confirmation now names the file that actually takes effect next, including a file whose name differs only in letter case, and no longer names a file that only links to the deleted one.
+- On case-sensitive file systems such as Linux and WSL, the Codex Settings Instructions tab no longer shows a file whose name differs only in letter case (such as Agents.md) as the file Codex uses, and notes that Codex does not read it.
 - Cleanup in WSL distributions now reads session details even when there are very many or very large session files, instead of treating all of them as unreadable.
 
 ## [0.7.0] - 2026-11-06
