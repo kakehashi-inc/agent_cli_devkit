@@ -1,4 +1,5 @@
 // プラグイン操作の結果メッセージを画面表示用に整える（agent 非依存）。
+import type { TFunction } from 'i18next';
 import { configFileFailureText } from '../../utils/configFileFailure';
 
 // main 側が失敗理由として返す機械コード。画面では pluginManager.errorCode.<コード> の文言に置き換える。
@@ -37,13 +38,13 @@ function splitsSurrogatePair(text: string, index: number): boolean {
  * 長い出力は先頭と末尾を残して中略する（サロゲートペアは分けない）。
  */
 export function formatPluginMessage(
-    t: (key: string, options?: Record<string, unknown>) => string,
+    t: TFunction,
     message: string | null | undefined,
     params?: Record<string, string>
 ): string {
     const text = (message ?? '').trim();
     if (MESSAGE_CODES.includes(text)) {
-        return t(`pluginManager.errorCode.${text}`, params);
+        return t(`pluginManager.errorCode.${text}`, params ?? {});
     }
     const failure = configFileFailureText(t, text);
     if (failure !== null) {

@@ -1,11 +1,10 @@
 // 保存できない設定値を知らせる文言を組み立てる（agent 非依存）。
+import type { TFunction } from 'i18next';
 import type { SettingsValueProblem } from '@shared/agents/settingsValue';
 import type { SettingsFieldSpec } from '@shared/agents/types';
 
-type Translate = (key: string, options?: Record<string, unknown>) => string;
-
 /** number 項目が受け付ける範囲の表記（例: 「0 より大きく 1 以下」）。min / max が無ければ空文字列。 */
-function rangeText(t: Translate, field: SettingsFieldSpec): string {
+function rangeText(t: TFunction, field: SettingsFieldSpec): string {
     const { min, max } = field;
     const exclusive = field.exclusiveMin === true;
     if (min !== undefined && max !== undefined) {
@@ -25,7 +24,7 @@ function rangeText(t: Translate, field: SettingsFieldSpec): string {
  * label は項目の表示名。範囲の外なら受け付ける範囲を、数値項目の形式の誤りなら数値（整数）を求める旨を示す。
  */
 export function settingsValueProblemMessage(
-    t: Translate,
+    t: TFunction,
     field: SettingsFieldSpec,
     problem: SettingsValueProblem,
     label: string

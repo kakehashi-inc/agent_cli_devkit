@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import {
     Alert,
     Button,
@@ -25,7 +26,7 @@ interface Props {
 
 /** agent が受け付けるソース形式の説明文を組み立てる。 */
 export function sourceFormatsText(
-    t: (key: string) => string,
+    t: TFunction,
     capabilities: PluginCapabilities,
     directInstallContext: boolean
 ): string {

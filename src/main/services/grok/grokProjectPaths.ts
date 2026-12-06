@@ -1,6 +1,6 @@
 import { posix, win32 } from 'path';
-import { blake3 } from '@noble/hashes/blake3';
-import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils';
+import { blake3 } from '@noble/hashes/blake3.js';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 
 /** パスの規則を決める環境の OS（WSL は linux）。 */
 export type GrokPathOs = 'win32' | 'darwin' | 'linux';
