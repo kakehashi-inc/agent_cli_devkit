@@ -11,20 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- A pi group for the pi coding agent, starting with an MCP screen that enables, disables, and reorders pi's MCP servers.
-- The pi MCP screen marks servers that pi itself is set not to connect to, and warns when pi's built-in MCP support is turned off in its settings.
-- A pi Agent / Skill screen to view, search, download, upload, and delete skills and prompt templates (Commands tab), with marks on items pi does not load and on skills whose names collide.
-- A pi Plugin screen to install, uninstall, enable, and disable pi packages (npm, Git, and local folders) and local extensions, with marks on extensions pi does not load. Disabled packages return to their original place in the list when enabled again.
-- A pi Settings screen to edit pi's settings (75 items), external commands, custom providers and models (models.json, hidden until revealed), and context and system prompt files, showing which ones pi uses.
-- A pi Cleanup screen to delete pi sessions by working folder (asking before deleting ones that may be in use), project trust records, the temporary package cache, saved model lists, logs, and crash records. Log contents are never shown.
+- A pi group with MCP, Agent / Skill, Plugin, Settings, and Cleanup screens.
+- pi screens mark items that pi does not load or connect to.
+- Settings added for pi: 75 items.
 
 ### Fixed
 
-- Opening or refreshing OpenCode screens no longer adds lines to OpenCode's log file.
-- Saving an instruction file that exists only under a name differing in letter case now renames that file to the standard name, and never a folder with a similar name.
-- When deleting an instruction file, the confirmation now names the file that actually takes effect next, including a file whose name differs only in letter case, and no longer names a file that only links to the deleted one.
-- On case-sensitive file systems such as Linux and WSL, the Codex Settings Instructions tab no longer shows a file whose name differs only in letter case (such as Agents.md) as the file Codex uses, and notes that Codex does not read it.
-- Cleanup in WSL distributions now reads session details even when there are very many or very large session files, instead of treating all of them as unreadable.
+- OpenCode screens no longer write to OpenCode's log file.
+- On Windows, CLIs on the user PATH are detected even when the app is started from Explorer or the Start menu.
+- Instruction files whose names differ only in letter case are handled correctly when saving and deleting.
+- On Linux and WSL, the Codex Instructions tab no longer treats a file such as `Agents.md` as the one Codex uses.
+- Cleanup in WSL reads sessions even when there are many or very large session files.
 
 ## [0.7.0] - 2026-11-06
 

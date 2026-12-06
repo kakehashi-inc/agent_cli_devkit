@@ -2,6 +2,7 @@ import path from 'path';
 import { app, BrowserWindow } from 'electron';
 import { setupConsoleBridge, setMainWindow } from './utils/console-bridge';
 import { registerIpcHandlers } from './ipc/index';
+import { loadWindowsRegistryPath } from './services/common/cli/windowsRegistryPath';
 import { initializeUpdater, scheduleStartupCheck, isInstallingUpdate } from './services/updater';
 
 let mainWindow: BrowserWindow | null = null;
@@ -81,6 +82,9 @@ if (!gotTheLock) {
     app.whenReady().then(async () => {
         // コンソールブリッジをセットアップしてメインプロセスのログをDevToolsに送信
         setupConsoleBridge();
+
+        // CLI の解決に使うレジストリの Path の読み込みを始める（Windows のみ。読み込みは起動時の 1 回だけ）
+        loadWindowsRegistryPath();
 
         // electron-updater のイベントを登録 (本番ビルド時のみ動作)
         initializeUpdater();

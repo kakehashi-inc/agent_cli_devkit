@@ -17,6 +17,8 @@ import { nativeCliEnvironment } from './nativeCliEnvironment';
  *     場合のみ `cmd.exe /d /v:off /s /c` 経由で実行する。cmd.exe は引用符の内側でも `%VAR%` を展開するため、
  *     この経路では `%` を含む引数を拒否する（失敗理由は機械コード PERCENT_ARGUMENT_CODE）。
  *     Windows 付属のコマンド（cmd.exe / where.exe / taskkill.exe / wsl.exe）は System32 の絶対パスで起動する。
+ *     解決と起動には nativeCliEnvironment の環境を使う（Windows はアプリの起動時に読んだレジストリの Path、
+ *     それ以外は標準の導入先を、継承した PATH の末尾に補う）。
  *   - wsl: `wsl.exe -d <distro> --exec bash -lc "<WSL_CLI_PATH_SETUP>; cd ~; <CLI の解決>; <CLI のパス> <args>"`
  *     で実行する（login shell のため nvm 等で導入された CLI の PATH も解決される。.bashrc の PATH 追記が効かない
  *     ユーザー単位の導入先は WSL_CLI_PATH_SETUP が PATH の末尾に加える。`--exec` で既定シェルを介さないため、
@@ -273,13 +275,13 @@ export class AgentCliRunner {
     }
 
     /**
-     * native で CLI を起動するときの環境。標準の導入先を補った環境に、CLI ごとの環境変数を加える。
+     * native で CLI を起動するときの環境。nativeCliEnvironment の環境に、CLI ごとの環境変数を加える。
      * Windows は環境変数名の大文字・小文字を区別しないため、登録した名前と大文字・小文字だけが違う
      * 継承した変数を除いてから加える（両方あると子プロセスへ渡るのは一方だけになる）。
      */
-    private nativeEnvironmentFor(cli: string): NodeJS.ProcessEnv {
+    private async nativeEnvironmentFor(cli: string): Promise<NodeJS.ProcessEnv> {
         const variables = this.cliEnvironments.get(cli) ?? {};
-        const environment: NodeJS.ProcessEnv = { ...nativeCliEnvironment() };
+        const environment: NodeJS.ProcessEnv = { ...(await nativeCliEnvironment()) };
         if (process.platform === 'win32') {
             const names = new Set(Object.keys(variables).map(name => name.toUpperCase()));
             for (const key of Object.keys(environment)) {
@@ -302,7 +304,7 @@ export class AgentCliRunner {
 
     /**
      * native の実行ファイルパスを解決する。
-     * Windows は `where`、それ以外は標準の導入先を PATH に補って `command -v` を使う。見つからなければ null。
+     * nativeCliEnvironment の PATH で、Windows は `where`、それ以外は `command -v` を使う。見つからなければ null。
      */
     private async resolveNativePath(cli: string): Promise<string | null> {
         const cached = this.nativePathCache.get(cli);
@@ -311,7 +313,10 @@ export class AgentCliRunner {
         }
         let resolved: string | null = null;
         if (process.platform === 'win32') {
-            const { code, stdout } = await runProcess(system32Command('where.exe'), [cli], { timeout: 10_000 });
+            const { code, stdout } = await runProcess(system32Command('where.exe'), [cli], {
+                timeout: 10_000,
+                env: await nativeCliEnvironment(),
+            });
             if (code === 0) {
                 const candidates = stdout
                     .toString('utf8')
@@ -326,7 +331,7 @@ export class AgentCliRunner {
         } else {
             const { code, stdout } = await runProcess('/bin/sh', ['-c', `command -v ${shellQuotePosix(cli)}`], {
                 timeout: 10_000,
-                env: nativeCliEnvironment(),
+                env: await nativeCliEnvironment(),
             });
             if (code === 0) {
                 const first = stdout.toString('utf8').trim();
@@ -355,10 +360,14 @@ export class AgentCliRunner {
                 timeout,
                 windowsVerbatimArguments: true,
                 cwd: homedir(),
-                env: this.nativeEnvironmentFor(cli),
+                env: await this.nativeEnvironmentFor(cli),
             });
         } else {
-            result = await runProcess(path, args, { timeout, cwd: homedir(), env: this.nativeEnvironmentFor(cli) });
+            result = await runProcess(path, args, {
+                timeout,
+                cwd: homedir(),
+                env: await this.nativeEnvironmentFor(cli),
+            });
         }
         return toCliResult(cli, result, timeout, buf => buf.toString('utf8'));
     }
