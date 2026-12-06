@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import {
     Alert,
     Box,
@@ -148,14 +149,12 @@ export function cleanupOutcome(
 // 通知に並べる、残っている項目の数の上限。
 const LEFT_NAMES_SHOWN = 3;
 
-type Translate = (key: string, options?: Record<string, unknown>) => string;
-
 /**
  * 削除の結果の通知の文言と重要度を返す。すべて消えて失敗も無ければ successText。
  * 何も消えていなければその旨を、一部だけ消えたなら消えた数と残っているものを伝える。
  */
 export function cleanupOutcomeNotice(
-    t: Translate,
+    t: TFunction,
     outcome: CleanupOutcome,
     failed: boolean,
     successText: string
