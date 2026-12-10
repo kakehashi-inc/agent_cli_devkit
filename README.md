@@ -55,7 +55,19 @@ Agent CLI DevKit is an Electron desktop tool that manages the development enviro
 - **pi Settings** — Edit settings, external commands (including custom models in models.json), and instructions.
 - **pi Cleanup** — Delete sessions by working folder (asking first for ones that may be in use), project trust records, the temporary package cache, saved model lists, logs, and crash records.
 
-Every feature works on the native OS and in WSL distributions. Cleanup that uses a CLI's database in WSL needs sqlite3 (3.33 or newer) in the distribution.
+**Dev Tools — Git support** (opened from the title bar or the Dashboard)
+
+- **Target folders** — Register, per environment (the native OS and each WSL distribution), the folders whose git repositories the tools work on. Open it next to "Git support" in the Dev Tools list. Each screen lists the search paths first and lets you edit them before running.
+- **Status** — List uncommitted, unpushed, and unpulled changes and submodule drift.
+- **Pull** — Check what can be pulled, then pull the repositories you choose and move submodules to their recorded commits.
+- **Discard changes (reset)** — Check, then discard uncommitted changes (optionally untracked files too) in the repositories you choose.
+- **Branch cleanup (branch)** — Find local branches whose remote branch is gone or that no remote has, see whether each is merged into the remote default branch, and delete the ones you choose.
+- **Commit history (log)** — List commits in a date range by project or as one timeline, filter them, and save them as a CSV file.
+- **Commit** — Commit changes with a message per repository, submodules first and then their parent.
+- **Remote URLs (remote)** — Find the remote and submodule URLs that contain a search string, then enter how to replace them, check each new URL, and replace the ones you choose.
+- **Mirror** — Copy a repository with all its branches and tags to an existing remote or a new GitHub repository (native OS only).
+
+Every feature except Mirror works on the native OS and in WSL distributions. Cleanup that uses a CLI's database in WSL needs sqlite3 (3.33 or newer) in the distribution. Git support needs git in each environment, and mirroring to a new GitHub repository needs the GitHub CLI (gh) signed in on the native OS.
 
 See `Documents/システム仕様.md` for detailed behavior.
 
@@ -155,7 +167,8 @@ src/
 │   │   ├── agy/             #   Antigravity CLI handlers
 │   │   ├── grok/            #   Grok handlers
 │   │   ├── opencode/        #   OpenCode handlers
-│   │   └── pi/              #   pi handlers
+│   │   ├── pi/              #   pi handlers
+│   │   └── tools/           #   Dev tools handlers
 │   ├── services/            # Services
 │   │   ├── claude/          #   Claude managers
 │   │   ├── codex/           #   Codex managers
@@ -163,16 +176,20 @@ src/
 │   │   ├── grok/            #   Grok managers
 │   │   ├── opencode/        #   OpenCode managers
 │   │   ├── pi/              #   pi managers
+│   │   ├── tools/           #   Dev tools (Git support)
 │   │   └── common/          #   Agent-agnostic shared implementations (WSL / CLI runner / cleanup / assets / profile tabs / files / JSON / TOML / SQLite / git)
 │   └── utils/               # Utilities
 ├── preload/                 # Safely bridges APIs to the renderer
-│   └── agents/              #   Per-agent bridges
+│   ├── agents/              #   Per-agent bridges
+│   └── tools/               #   Dev tools bridges
 ├── renderer/                # React + MUI UI
 │   ├── agents/              #   Per-agent screens and registry
-│   ├── components/          #   Shared components (TitleBar/Dashboard/AppSettings and agent-agnostic views)
+│   ├── tools/               #   Dev tools screens and registry
+│   ├── components/          #   Shared components (TitleBar/Dashboard/ToolsHome/AppSettings and agent-agnostic views)
 │   └── i18n/locales/        #   Locales (ja/ en/ × app and every agent)
 ├── shared/                  # Type definitions / constants
-│   └── agents/              #   Agent-common types and per-agent constants/types
+│   ├── agents/              #   Agent-common types and per-agent constants/types
+│   └── tools/               #   Dev tools types and constants
 └── public/                  # Icons, etc.
 ```
 

@@ -19,6 +19,9 @@ export interface AgentEnvironment {
     distro?: string;
 }
 
+// agent ごとに、ホスト OS かいずれかの WSL distro に入っているか（キーは agent の識別子）
+export type AgentInstallState = Record<string, boolean>;
+
 // WSL distro の情報
 export interface WslDistroInfo {
     distro: string;

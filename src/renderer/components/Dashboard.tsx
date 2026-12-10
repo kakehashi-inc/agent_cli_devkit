@@ -1,18 +1,12 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-    Box,
-    Typography,
-    Card,
-    CardActionArea,
-    CardContent,
-    Accordion,
-    AccordionSummary,
-    AccordionDetails,
-} from '@mui/material';
-import { ExpandMore as ExpandMoreIcon } from '@mui/icons-material';
+import { Box, Button, Chip, Typography, Accordion, AccordionSummary, AccordionDetails } from '@mui/material';
+import { ExpandMore as ExpandMoreIcon, Handyman as ToolsIcon } from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { AGENT_MODULES } from '../agents/index';
+import { useAgentInstallStore } from '../store/useAgentInstallStore';
+import { TOOLS_HOME_PATH } from '../tools/index';
+import { FeatureCardGrid } from './FeatureCardGrid';
 
 // 最後に展開していた agent をアプリ再起動後に復元するための保存キー。
 // アプリ設定（settings.json）ではなく Electron 側の保存（localStorage）を使う。
@@ -35,11 +29,21 @@ const loadInitialExpandedId = (): string | null => {
  * 起動時に表示されるダッシュボード。
  * agent（Claude / Codex / ...）ごとにアコーディオンでグループ化し、各機能をカードで選択する。
  * アコーディオンは排他展開（1 つ開くと他が閉じる）で、最後の展開状態を次回起動時に復元する。
+ * タイトルのすぐ横に開発ツール一覧画面へのボタンを置く。
+ * 入っていない agent のグループも表示し、入っているグループの後ろに並べて、グループ名の横に未インストールであることを示す。
  */
 export const Dashboard: React.FC = () => {
     const { t } = useTranslation();
     const navigate = useNavigate();
     const [expandedId, setExpandedId] = useState<string | null>(loadInitialExpandedId);
+    const installed = useAgentInstallStore(state => state.installed);
+    // 入っているグループを先に、入っていないグループを後に並べる（それぞれの中は registry の順）
+    const modules = installed
+        ? [
+              ...AGENT_MODULES.filter(module => installed[module.id] !== false),
+              ...AGENT_MODULES.filter(module => installed[module.id] === false),
+          ]
+        : AGENT_MODULES;
 
     const handleAccordionChange = (id: string) => (_event: React.SyntheticEvent, isExpanded: boolean) => {
         const next = isExpanded ? id : null;
@@ -49,11 +53,16 @@ export const Dashboard: React.FC = () => {
 
     return (
         <Box sx={{ p: 3 }}>
-            <Typography variant='h4' component='h1' sx={{ mb: 2 }}>
-                {t('dashboard.title')}
-            </Typography>
+            <Box sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
+                <Typography variant='h4' component='h1'>
+                    {t('dashboard.title')}
+                </Typography>
+                <Button variant='outlined' startIcon={<ToolsIcon />} onClick={() => navigate(TOOLS_HOME_PATH)}>
+                    {t('tools.open')}
+                </Button>
+            </Box>
 
-            {AGENT_MODULES.map(module => (
+            {modules.map(module => (
                 <Accordion
                     key={module.id}
                     variant='outlined'
@@ -62,57 +71,19 @@ export const Dashboard: React.FC = () => {
                     onChange={handleAccordionChange(module.id)}
                     sx={{ '&:before': { display: 'none' }, '& + &': { borderTop: 0 } }}
                 >
-                    <AccordionSummary expandIcon={<ExpandMoreIcon />}>
+                    <AccordionSummary
+                        expandIcon={<ExpandMoreIcon />}
+                        sx={{ '& .MuiAccordionSummary-content': { alignItems: 'center', gap: 1.5 } }}
+                    >
                         <Typography variant='h6' component='h2'>
                             {t(module.dashboardLabelKey ?? module.labelKey)}
                         </Typography>
+                        {installed?.[module.id] === false && (
+                            <Chip size='small' variant='outlined' label={t('dashboard.notInstalled')} />
+                        )}
                     </AccordionSummary>
                     <AccordionDetails sx={{ pt: 0 }}>
-                        <Box
-                            sx={{
-                                display: 'grid',
-                                gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: '1fr 1fr 1fr' },
-                                gap: 1.5,
-                            }}
-                        >
-                            {/* アイコンを左・テキストを右に置く横並びレイアウトで縦方向をコンパクトに保つ */}
-                            {module.features.map(feature => (
-                                <Card key={feature.path} variant='outlined' sx={{ height: '100%' }}>
-                                    <CardActionArea
-                                        onClick={() => navigate(feature.path)}
-                                        sx={{ height: '100%', alignItems: 'stretch' }}
-                                    >
-                                        <CardContent sx={{ p: 1.5, '&:last-child': { pb: 1.5 } }}>
-                                            <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'flex-start' }}>
-                                                <Box
-                                                    sx={{
-                                                        width: 40,
-                                                        height: 40,
-                                                        borderRadius: 1.5,
-                                                        flexShrink: 0,
-                                                        display: 'flex',
-                                                        alignItems: 'center',
-                                                        justifyContent: 'center',
-                                                        bgcolor: feature.color,
-                                                        color: '#fff',
-                                                    }}
-                                                >
-                                                    <feature.Icon sx={{ fontSize: 24 }} />
-                                                </Box>
-                                                <Box sx={{ minWidth: 0 }}>
-                                                    <Typography variant='h6' sx={{ mb: 0.25, lineHeight: 1.3 }}>
-                                                        {t(feature.navKey)}
-                                                    </Typography>
-                                                    <Typography variant='body2' color='text.secondary'>
-                                                        {t(feature.descKey)}
-                                                    </Typography>
-                                                </Box>
-                                            </Box>
-                                        </CardContent>
-                                    </CardActionArea>
-                                </Card>
-                            ))}
-                        </Box>
+                        <FeatureCardGrid features={module.features} />
                     </AccordionDetails>
                 </Accordion>
             ))}

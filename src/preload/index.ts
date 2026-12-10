@@ -1,9 +1,10 @@
 // renderer に公開する API（window.agentCliDevkit）のエントリポイント。
 // アプリ共通（system / window / updater）のブリッジをここに定義し、
-// agent 固有の API は preload/agents/<agent>.ts から取り込む。
-// agent を追加する場合は preload/agents/<agent>.ts を作成し、ここに 1 行追加する。
+// agent 固有の API は preload/agents/<agent>.ts、開発ツールの API は preload/tools/<group>.ts から取り込む。
+// agent・機能グループを追加する場合はそれぞれのファイルを作成し、ここに 1 行追加する。
 import { contextBridge, ipcRenderer } from 'electron';
 import {
+    AGENT_INSTALL_CHANNELS,
     APP_SETTINGS_CHANNELS,
     SYSTEM_CHANNELS,
     UPDATER_CHANNELS,
@@ -18,6 +19,7 @@ import { codexApi } from './agents/codex';
 import { grokApi } from './agents/grok';
 import { opencodeApi } from './agents/opencode';
 import { piApi } from './agents/pi';
+import { gitToolsApi } from './tools/git';
 
 const api: IpcApi = {
     system: {
@@ -32,6 +34,9 @@ const api: IpcApi = {
     },
     wsl: {
         getMissingCommands: () => ipcRenderer.invoke(WSL_CHANNELS.GET_MISSING_COMMANDS),
+    },
+    agents: {
+        getInstalled: () => ipcRenderer.invoke(AGENT_INSTALL_CHANNELS.GET_INSTALLED),
     },
     window: {
         minimize: () => ipcRenderer.invoke(WINDOW_CHANNELS.MINIMIZE),
@@ -59,6 +64,8 @@ const api: IpcApi = {
     grok: grokApi,
     opencode: opencodeApi,
     pi: piApi,
+    // ===== 開発ツール =====
+    gitTools: gitToolsApi,
 };
 
 contextBridge.exposeInMainWorld('agentCliDevkit', api);

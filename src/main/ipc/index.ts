@@ -7,6 +7,7 @@ import { registerCodexIpcHandlers } from './codex/index';
 import { registerGrokIpcHandlers } from './grok/index';
 import { registerOpenCodeIpcHandlers } from './opencode/index';
 import { registerPiIpcHandlers } from './pi/index';
+import { registerGitToolsHandlers } from './tools/gitToolsHandlers';
 import { registerAppSettingsHandlers } from './appSettingsHandlers';
 import { registerSystemHandlers } from './systemHandlers';
 import { registerWindowHandlers } from './windowHandlers';
@@ -30,11 +31,14 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null) {
     registerOpenCodeIpcHandlers(detector, cliRunner, getMainWindow);
     registerPiIpcHandlers(detector, cliRunner, getMainWindow);
 
+    // ===== 開発ツールの IPC ハンドラ（機能グループ追加時はここに 1 行追加）=====
+    registerGitToolsHandlers(detector, getMainWindow);
+
     // ===== アプリ共通 IPC ハンドラ =====
     registerSystemHandlers();
     registerAppSettingsHandlers();
     registerWindowHandlers();
-    registerWslHandlers(detector);
+    registerWslHandlers(detector, cliRunner);
 
     // 自動アップデート関連の IPC ハンドラ
     registerUpdaterIpcHandlers();

@@ -26,10 +26,16 @@ import {
     KeyboardArrowDown as ExpandGroupIcon,
     KeyboardArrowUp as CollapseGroupIcon,
     ChevronLeft as SubMenuIcon,
+    Handyman as ToolsIcon,
 } from '@mui/icons-material';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AGENT_MODULES } from '../agents/index';
+import { useAgentInstallStore } from '../store/useAgentInstallStore';
+import { TOOLS_HOME_PATH } from '../tools/index';
+
+/** 開発ツールの一覧画面か、その機能の画面か。 */
+const isToolsPath = (pathname: string) => pathname === TOOLS_HOME_PATH || pathname.startsWith(`${TOOLS_HOME_PATH}/`);
 
 export const TitleBar: React.FC = () => {
     const { t } = useTranslation();
@@ -48,6 +54,16 @@ export const TitleBar: React.FC = () => {
     // アプリ名が省略されて表示されているか。省略されているときだけ、ツールチップで全文を出せるようにする。
     const appNameRef = useRef<HTMLParagraphElement | null>(null);
     const [appNameClipped, setAppNameClipped] = useState(false);
+    const installed = useAgentInstallStore(state => state.installed);
+    const installFailed = useAgentInstallStore(state => state.failed);
+    // 入っている agent のグループだけを出す。判定が終わるまでは出さず、判定できなかったときはすべて出す。
+    // 表示中の画面の agent は、入っていなくても出す（ダッシュボードから開いた画面の間を移れるようにするため）
+    const visibleModules = AGENT_MODULES.filter(
+        module =>
+            installFailed ||
+            installed?.[module.id] === true ||
+            module.features.some(feature => feature.path === location.pathname)
+    );
 
     // 現在のルートが属するグループを自動展開する（ダッシュボードやメニューからの遷移に追従）。
     useEffect(() => {
@@ -223,9 +239,20 @@ export const TitleBar: React.FC = () => {
                     </IconButton>
                 </Tooltip>
 
+                {/* 開発ツール（一覧画面へ移る） */}
+                <Tooltip title={t('nav.tools')}>
+                    <IconButton
+                        size='medium'
+                        onClick={() => navigate(TOOLS_HOME_PATH)}
+                        sx={navIconSx(isToolsPath(location.pathname))}
+                    >
+                        <ToolsIcon />
+                    </IconButton>
+                </Tooltip>
+
                 {/* agent グループ（代表ボタンのみ表示。クリックで機能アイコンを展開し、
                     他グループを展開すると自動で閉じるアコーディオン方式） */}
-                {AGENT_MODULES.map(module => {
+                {visibleModules.map(module => {
                     const groupActive = module.features.some(f => f.path === location.pathname);
                     const expanded = expandedAgentId === module.id;
                     return (
@@ -326,8 +353,21 @@ export const TitleBar: React.FC = () => {
                             slotProps={{ primary: { sx: { fontSize: '0.95rem' } } }}
                         />
                     </MenuItem>
+                    <MenuItem
+                        selected={isToolsPath(location.pathname)}
+                        onClick={() => handleNavigate(TOOLS_HOME_PATH)}
+                        onMouseEnter={() => setSubMenu(null)}
+                    >
+                        <ListItemIcon>
+                            <ToolsIcon />
+                        </ListItemIcon>
+                        <ListItemText
+                            primary={t('nav.tools')}
+                            slotProps={{ primary: { sx: { fontSize: '0.95rem' } } }}
+                        />
+                    </MenuItem>
                     {/* agent グループ（1 階層目）。ホバーで機能一覧のサブメニューを横に展開する */}
-                    {AGENT_MODULES.map(module => {
+                    {visibleModules.map(module => {
                         const groupActive = module.features.some(f => f.path === location.pathname);
                         return (
                             <MenuItem

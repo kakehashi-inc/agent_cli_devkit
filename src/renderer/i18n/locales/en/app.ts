@@ -7,9 +7,16 @@ export default {
     nav: {
         dashboard: 'Dashboard',
         appSettings: 'App Settings',
+        tools: 'Dev Tools',
     },
     dashboard: {
         title: 'Dashboard',
+        notInstalled: 'Not installed',
+    },
+    tools: {
+        title: 'Dev Tools',
+        desc: 'Tools that help with agent development.',
+        open: 'Dev Tools',
     },
     appSettings: {
         title: 'App Settings',

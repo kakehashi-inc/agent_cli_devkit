@@ -7,6 +7,7 @@ import agy from './agy';
 import grok from './grok';
 import opencode from './opencode';
 import pi from './pi';
+import gitTools from './gitTools';
 
 export default {
     ...app,
@@ -16,4 +17,5 @@ export default {
     grok,
     opencode,
     pi,
+    gitTools,
 };

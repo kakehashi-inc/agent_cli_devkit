@@ -55,7 +55,19 @@ Agent CLI DevKit は、AI エージェント CLI（Claude Code / Codex CLI / Ant
 - **pi 設定** — 設定、外部コマンド（models.json の独自のモデルを含む）、指示ファイルを編集します。
 - **pi クリーンアップ** — 作業フォルダーごとのセッション（使用中の可能性があるものは確認してから）、プロジェクトの信頼の記録、一時パッケージのキャッシュ、保存されたモデルの一覧、ログ、クラッシュの記録を削除します。
 
-各機能は native と WSL distro の両方で使えます。WSL で CLI のデータベースを使うクリーンアップには、distro の sqlite3（3.33 以上）が必要です。
+**開発ツール — Git支援**（タイトルバーかダッシュボードから開きます）
+
+- **対象ディレクトリの管理** — ツールが扱う git リポジトリを探すディレクトリを、環境（native と WSL の各 distro）ごとに登録します。開発ツール一覧の「Git支援」の横から開きます。各画面では、実行の前に探索パスを確認・編集できます。
+- **状態確認（status）** — 未コミット・未push・未pull の件数とサブモジュールのずれを一覧にします。
+- **プル（pull）** — 取り込めるかを確認し、選んだリポジトリだけを pull して、サブモジュールを記録コミットへ合わせます。
+- **変更の破棄（reset）** — 確認してから、選んだリポジトリの未コミットの変更（必要なら未追跡のファイルも）を破棄します。
+- **ブランチ整理（branch）** — リモートで削除済みのブランチとリモートに無いブランチを探し、リモートの既定ブランチにマージ済みかを確認して、選んだものを削除します。
+- **コミット履歴（log）** — 期間内のコミットをプロジェクト別または全体の時系列で一覧にし、絞り込んで CSV ファイルに保存できます。
+- **コミット（commit）** — リポジトリごとにメッセージを付けて、サブモジュール → 親の順にコミットします。
+- **リモートURL管理（remote）** — 置換元を含むリモートとサブモジュールの URL を探し、置き換え方を入力して変更後の URL を確かめてから、選んだものを置き換えます。
+- **ミラー複製** — リポジトリを、すべてのブランチとタグごと既存のリモートか新しい GitHub リポジトリへ複製します（native のみ）。
+
+ミラー複製以外の各機能は native と WSL distro の両方で使えます。WSL で CLI のデータベースを使うクリーンアップには、distro の sqlite3（3.33 以上）が必要です。Git支援には各環境の git が、新しい GitHub リポジトリへのミラー複製には native でログイン済みの GitHub CLI (gh) が必要です。
 
 詳しい動作は `Documents/システム仕様.md` を参照してください。
 
@@ -155,7 +167,8 @@ src/
 │   │   ├── agy/             #   Antigravity CLI 系ハンドラ
 │   │   ├── grok/            #   Grok 系ハンドラ
 │   │   ├── opencode/        #   OpenCode 系ハンドラ
-│   │   └── pi/              #   pi 系ハンドラ
+│   │   ├── pi/              #   pi 系ハンドラ
+│   │   └── tools/           #   開発ツールのハンドラ
 │   ├── services/            # 各種サービス
 │   │   ├── claude/          #   Claude 系マネージャ
 │   │   ├── codex/           #   Codex 系マネージャ
@@ -163,16 +176,20 @@ src/
 │   │   ├── grok/            #   Grok 系マネージャ
 │   │   ├── opencode/        #   OpenCode 系マネージャ
 │   │   ├── pi/              #   pi 系マネージャ
+│   │   ├── tools/           #   開発ツール (Git支援)
 │   │   └── common/          #   agent 非依存の共通実装 (WSL / CLI 実行 / クリーンアップ / 資産 / プロファイルのタブ / ファイル / JSON / TOML / SQLite / git)
 │   └── utils/               # 各種ユーティリティ
 ├── preload/                 # renderer へ安全にAPIをブリッジ
-│   └── agents/              #   agent 別ブリッジ
+│   ├── agents/              #   agent 別ブリッジ
+│   └── tools/               #   開発ツールのブリッジ
 ├── renderer/                # React + MUI UI
 │   ├── agents/              #   agent 別画面と registry
-│   ├── components/          #   共通コンポーネント (TitleBar/Dashboard/AppSettings と agent 非依存の共通画面)
+│   ├── tools/               #   開発ツールの画面と registry
+│   ├── components/          #   共通コンポーネント (TitleBar/Dashboard/ToolsHome/AppSettings と agent 非依存の共通画面)
 │   └── i18n/locales/        #   ロケール (ja/ en/ × app・各agent)
 ├── shared/                  # 型定義・定数
-│   └── agents/              #   agent 共通型と agent 別定数/型 (claude/ codex/ agy/ grok/ opencode/ pi/)
+│   ├── agents/              #   agent 共通型と agent 別定数/型 (claude/ codex/ agy/ grok/ opencode/ pi/)
+│   └── tools/               #   開発ツールの型と定数
 └── public/                  # アイコン等
 ```
 

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A Dev Tools menu with Git support tools for many repositories at once: Status, Pull, Discard changes, Branch cleanup, Commit history, Commit, Remote URLs, and Mirror.
+
+### Changed
+
+- The title bar shows only installed agents. The Dashboard lists the others last and marks them as not installed.
+
 ## [0.8.0] - 2026-12-06
 
 ### Added

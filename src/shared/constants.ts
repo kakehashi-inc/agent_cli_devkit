@@ -39,6 +39,11 @@ export const WSL_CHANNELS = {
     GET_MISSING_COMMANDS: 'wsl:get-missing-commands',
 } as const;
 
+// agent のインストールの判定用
+export const AGENT_INSTALL_CHANNELS = {
+    GET_INSTALLED: 'agents:get-installed',
+} as const;
+
 export const SYSTEM_CHANNELS = {
     GET_THEME: 'system:get-theme',
     GET_LOCALE: 'system:get-locale',

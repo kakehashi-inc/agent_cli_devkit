@@ -7,9 +7,16 @@ export default {
     nav: {
         dashboard: 'ダッシュボード',
         appSettings: 'アプリ設定',
+        tools: '開発ツール',
     },
     dashboard: {
         title: 'ダッシュボード',
+        notInstalled: '未インストール',
+    },
+    tools: {
+        title: '開発ツール',
+        desc: 'エージェント開発を補助するツール群です。',
+        open: '開発ツール',
     },
     appSettings: {
         title: 'アプリ設定',

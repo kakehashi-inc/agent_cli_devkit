@@ -66,9 +66,5 @@ coverage/
 # TypeScript
 *.tsbuildinfo
 
-# Package manager lock files (keep only the one you use)
-# Remove the comment from the one you want to keep
-# package-lock.json
-# yarn.lock
-# pnpm-lock.yaml
-.serena/
+# Etc
+tmp/

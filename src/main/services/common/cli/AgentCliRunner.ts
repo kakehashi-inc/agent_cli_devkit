@@ -1,10 +1,11 @@
-import { ChildProcess, execFile, spawn } from 'child_process';
+import { ChildProcess, spawn } from 'child_process';
 import { homedir } from 'os';
 import { AgentEnvironment } from '../../../../shared/agents/types';
 import { shellQuotePosix, WSL_CLI_PATH_SETUP, wslCliTest, wslFindCliScript } from '../../../../shared/agents/wsl';
 import { system32Command } from '../../../utils/system32Command';
 import { decodeWslBuffer } from '../wsl/WslDetector';
 import { nativeCliEnvironment } from './nativeCliEnvironment';
+import { stopProcessTree } from './stopProcessTree';
 
 /**
  * agent CLI（claude / codex / agy / grok / opencode）をヘッドレス実行する共通基盤。
@@ -103,20 +104,6 @@ interface ProcessResult {
     stopped: StopReason | null;
     // 起動自体の失敗（実行ファイルが無いなど）
     error: string | null;
-}
-
-/** プロセスを子孫ごと止める。Windows は taskkill /T /F、それ以外は SIGTERM を送る。 */
-function stopProcessTree(child: ChildProcess): void {
-    if (process.platform === 'win32' && child.pid !== undefined) {
-        const args = ['/T', '/F', '/PID', String(child.pid)];
-        execFile(system32Command('taskkill.exe'), args, { windowsHide: true }, error => {
-            if (error) {
-                child.kill();
-            }
-        });
-        return;
-    }
-    child.kill();
 }
 
 /**

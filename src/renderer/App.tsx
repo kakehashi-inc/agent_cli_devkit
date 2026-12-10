@@ -3,12 +3,15 @@ import { BrowserRouter, HashRouter, Routes, Route } from 'react-router-dom';
 import { ThemeProvider, createTheme, CssBaseline } from '@mui/material';
 import { useTranslation } from 'react-i18next';
 import { useAppStore } from './store/useAppStore';
+import { useAgentInstallStore } from './store/useAgentInstallStore';
 import { Layout } from './components/Layout';
 import { Dashboard } from './components/Dashboard';
 import { AppSettings } from './components/AppSettings';
 import { UpdateNotification } from './components/UpdateNotification';
 import { WslMissingCommandsNotice } from './components/WslMissingCommandsNotice';
 import { AGENT_MODULES } from './agents/index';
+import { ToolsHome } from './components/ToolsHome';
+import { TOOL_GROUPS, TOOLS_HOME_PATH } from './tools/index';
 
 const isDev = import.meta.env.DEV;
 const Router = isDev ? BrowserRouter : HashRouter;
@@ -50,6 +53,11 @@ export const App: React.FC = () => {
         loadSettings();
     }, [setTheme, setLanguage, i18n]);
 
+    // agent ごとのインストールの判定は起動時に 1 回だけ行う（タイトルバーとダッシュボードの表示に使う）
+    useEffect(() => {
+        void useAgentInstallStore.getState().load();
+    }, []);
+
     const muiTheme = useMemo(
         () =>
             createTheme({
@@ -79,9 +87,10 @@ export const App: React.FC = () => {
                     <Routes>
                         <Route path='/' element={<Dashboard />} />
                         <Route path='/app-settings' element={<AppSettings />} />
-                        {/* 各 agent の機能ルートは registry から生成する。同じ部品を使う画面の間の移動でも状態を引き継がないよう、
+                        <Route path={TOOLS_HOME_PATH} element={<ToolsHome />} />
+                        {/* 各 agent と開発ツールの機能ルートは registry から生成する。同じ部品を使う画面の間の移動でも状態を引き継がないよう、
                             画面の要素にルートごとの key を付ける */}
-                        {AGENT_MODULES.flatMap(module =>
+                        {[...AGENT_MODULES, ...TOOL_GROUPS].flatMap(module =>
                             module.features.map(feature => (
                                 <Route
                                     key={feature.path}
