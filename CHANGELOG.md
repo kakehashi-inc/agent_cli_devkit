@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-10
+
 ### Added
 
 - A Dev Tools menu with Git support tools for many repositories at once: Status, Pull, Discard changes, Branch cleanup, Commit history, Commit, Remote URLs, and Mirror.
