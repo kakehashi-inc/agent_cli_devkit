@@ -19,7 +19,7 @@ import { stopProcessTree } from './stopProcessTree';
  *     この経路では `%` を含む引数を拒否する（失敗理由は機械コード PERCENT_ARGUMENT_CODE）。
  *     Windows 付属のコマンド（cmd.exe / where.exe / taskkill.exe / wsl.exe）は System32 の絶対パスで起動する。
  *     解決と起動には nativeCliEnvironment の環境を使う（Windows はアプリの起動時に読んだレジストリの Path、
- *     それ以外は標準の導入先を、継承した PATH の末尾に補う）。
+ *     それ以外はアプリの起動時に読んだログインシェルの PATH を、継承した PATH の末尾に補う）。
  *   - wsl: `wsl.exe -d <distro> --exec bash -lc "<WSL_CLI_PATH_SETUP>; cd ~; <CLI の解決>; <CLI のパス> <args>"`
  *     で実行する（login shell のため nvm 等で導入された CLI の PATH も解決される。.bashrc の PATH 追記が効かない
  *     ユーザー単位の導入先は WSL_CLI_PATH_SETUP が PATH の末尾に加える。`--exec` で既定シェルを介さないため、

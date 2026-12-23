@@ -1,5 +1,5 @@
-import { homedir } from 'os';
-import { delimiter, join } from 'path';
+import { delimiter } from 'path';
+import { loginShellPathEntries } from './loginShellPath';
 import { windowsRegistryPathEntries } from './windowsRegistryPath';
 
 /** Identity of a Windows Path entry: case-insensitive and without trailing backslashes. */
@@ -27,19 +27,14 @@ async function windowsCliEnvironment(): Promise<NodeJS.ProcessEnv> {
 
 /**
  * The environment for resolving and starting CLIs. Appends to the inherited Path, without changing its priority,
- * the registry Path entries on Windows and the standard CLI installation folders on other platforms.
+ * the entries missing from it: the registry Path entries on Windows, and the PATH entries of the user's login
+ * shell on other platforms.
  */
 export async function nativeCliEnvironment(): Promise<NodeJS.ProcessEnv> {
     if (process.platform === 'win32') return windowsCliEnvironment();
-    const userHome = homedir();
     const directories = [
         ...(process.env.PATH ?? '').split(delimiter).filter(Boolean),
-        join(process.env.BUN_INSTALL || join(userHome, '.bun'), 'bin'),
-        join(userHome, '.opencode', 'bin'),
-        join(userHome, '.pi', 'agent', 'bin'),
-        join(userHome, '.local', 'bin'),
-        '/opt/homebrew/bin',
-        '/usr/local/bin',
+        ...(await loginShellPathEntries()),
     ];
     return { ...process.env, PATH: [...new Set(directories)].join(delimiter) };
 }

@@ -2,6 +2,7 @@ import path from 'path';
 import { app, BrowserWindow } from 'electron';
 import { setupConsoleBridge, setMainWindow } from './utils/console-bridge';
 import { registerIpcHandlers } from './ipc/index';
+import { loadLoginShellPath } from './services/common/cli/loginShellPath';
 import { loadWindowsRegistryPath } from './services/common/cli/windowsRegistryPath';
 import { initializeUpdater, scheduleStartupCheck, isInstallingUpdate } from './services/updater';
 
@@ -83,8 +84,10 @@ if (!gotTheLock) {
         // コンソールブリッジをセットアップしてメインプロセスのログをDevToolsに送信
         setupConsoleBridge();
 
-        // CLI の解決に使うレジストリの Path の読み込みを始める（Windows のみ。読み込みは起動時の 1 回だけ）
+        // CLI の解決に使う PATH の読み込みを始める（Windows はレジストリの Path、それ以外はログインシェルの PATH。
+        // 読み込みは起動時の 1 回だけ）
         loadWindowsRegistryPath();
+        loadLoginShellPath();
 
         // electron-updater のイベントを登録 (本番ビルド時のみ動作)
         initializeUpdater();
