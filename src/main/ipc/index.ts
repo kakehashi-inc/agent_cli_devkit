@@ -9,6 +9,7 @@ import { registerOpenCodeIpcHandlers } from './opencode/index';
 import { registerPiIpcHandlers } from './pi/index';
 import { registerGitToolsHandlers } from './tools/gitToolsHandlers';
 import { registerAppSettingsHandlers } from './appSettingsHandlers';
+import { registerCliUpdateHandlers } from './cliUpdateHandlers';
 import { registerSystemHandlers } from './systemHandlers';
 import { registerWindowHandlers } from './windowHandlers';
 import { registerWslHandlers } from './wslHandlers';
@@ -39,6 +40,7 @@ export function registerIpcHandlers(getMainWindow: () => BrowserWindow | null) {
     registerAppSettingsHandlers();
     registerWindowHandlers();
     registerWslHandlers(detector, cliRunner);
+    registerCliUpdateHandlers(detector, cliRunner);
 
     // 自動アップデート関連の IPC ハンドラ
     registerUpdaterIpcHandlers();

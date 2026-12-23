@@ -9,6 +9,7 @@ import type { CodexIpcApi } from './agents/codex/ipc';
 import type { GrokIpcApi } from './agents/grok/ipc';
 import type { OpenCodeIpcApi } from './agents/opencode/ipc';
 import type { PiIpcApi } from './agents/pi/ipc';
+import type { CliUpdateIpcApi } from './cliUpdate/ipc';
 import type { GitToolsIpcApi } from './tools/git/ipc';
 
 export type IpcApi = {
@@ -48,6 +49,8 @@ export type IpcApi = {
         quitAndInstall(): Promise<void>;
         onStateChanged(listener: (state: UpdateState) => void): () => void;
     };
+    // CLIアップデート
+    cliUpdate: CliUpdateIpcApi;
     // ===== agent 別 API（agent 追加時はここに 1 エントリ追加）=====
     claude: ClaudeIpcApi;
     codex: CodexIpcApi;

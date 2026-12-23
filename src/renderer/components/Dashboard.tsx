@@ -1,11 +1,17 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Box, Button, Chip, Typography, Accordion, AccordionSummary, AccordionDetails } from '@mui/material';
-import { ExpandMore as ExpandMoreIcon, Handyman as ToolsIcon } from '@mui/icons-material';
+import {
+    ExpandMore as ExpandMoreIcon,
+    Handyman as ToolsIcon,
+    SystemUpdateAlt as CliUpdateIcon,
+} from '@mui/icons-material';
 import { useNavigate } from 'react-router-dom';
 import { AGENT_MODULES } from '../agents/index';
+import { modulesByInstall } from '../agents/installOrder';
 import { useAgentInstallStore } from '../store/useAgentInstallStore';
 import { TOOLS_HOME_PATH } from '../tools/index';
+import { CLI_UPDATE_PATH } from '../utils/paths';
 import { FeatureCardGrid } from './FeatureCardGrid';
 
 // 最後に展開していた agent をアプリ再起動後に復元するための保存キー。
@@ -29,7 +35,7 @@ const loadInitialExpandedId = (): string | null => {
  * 起動時に表示されるダッシュボード。
  * agent（Claude / Codex / ...）ごとにアコーディオンでグループ化し、各機能をカードで選択する。
  * アコーディオンは排他展開（1 つ開くと他が閉じる）で、最後の展開状態を次回起動時に復元する。
- * タイトルのすぐ横に開発ツール一覧画面へのボタンを置く。
+ * タイトルのすぐ横に、開発ツールと CLIアップデートへのボタンを置く。
  * 入っていない agent のグループも表示し、入っているグループの後ろに並べて、グループ名の横に未インストールであることを示す。
  */
 export const Dashboard: React.FC = () => {
@@ -37,13 +43,7 @@ export const Dashboard: React.FC = () => {
     const navigate = useNavigate();
     const [expandedId, setExpandedId] = useState<string | null>(loadInitialExpandedId);
     const installed = useAgentInstallStore(state => state.installed);
-    // 入っているグループを先に、入っていないグループを後に並べる（それぞれの中は registry の順）
-    const modules = installed
-        ? [
-              ...AGENT_MODULES.filter(module => installed[module.id] !== false),
-              ...AGENT_MODULES.filter(module => installed[module.id] === false),
-          ]
-        : AGENT_MODULES;
+    const modules = modulesByInstall(installed);
 
     const handleAccordionChange = (id: string) => (_event: React.SyntheticEvent, isExpanded: boolean) => {
         const next = isExpanded ? id : null;
@@ -53,12 +53,15 @@ export const Dashboard: React.FC = () => {
 
     return (
         <Box sx={{ p: 3 }}>
-            <Box sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap' }}>
-                <Typography variant='h4' component='h1'>
+            <Box sx={{ mb: 2, display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+                <Typography variant='h4' component='h1' sx={{ mr: 0.5 }}>
                     {t('dashboard.title')}
                 </Typography>
                 <Button variant='outlined' startIcon={<ToolsIcon />} onClick={() => navigate(TOOLS_HOME_PATH)}>
                     {t('tools.open')}
+                </Button>
+                <Button variant='outlined' startIcon={<CliUpdateIcon />} onClick={() => navigate(CLI_UPDATE_PATH)}>
+                    {t('nav.cliUpdate')}
                 </Button>
             </Box>
 

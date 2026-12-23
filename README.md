@@ -55,7 +55,11 @@ Agent CLI DevKit is an Electron desktop tool that manages the development enviro
 - **pi Settings** — Edit settings, external commands (including custom models in models.json), and instructions.
 - **pi Cleanup** — Delete sessions by working folder (asking first for ones that may be in use), project trust records, the temporary package cache, saved model lists, logs, and crash records.
 
-**Dev Tools — Git support** (opened from the title bar or the Dashboard)
+**CLI Update** (opened from the Dashboard or the menu)
+
+- Check the installed and latest versions of each agent's CLI, and update the ones you choose with the CLI's own update command. CLIs that have an update, or whose version could not be checked, are selected by default.
+
+**Dev Tools — Git support** (opened from the Dashboard or the menu)
 
 - **Target folders** — Register, per environment (the native OS and each WSL distribution), the folders whose git repositories the tools work on. Open it next to "Git support" in the Dev Tools list. Each screen lists the search paths first and lets you edit them before running.
 - **Status** — List uncommitted, unpushed, and unpulled changes and submodule drift.
@@ -177,6 +181,7 @@ src/
 │   │   ├── opencode/        #   OpenCode managers
 │   │   ├── pi/              #   pi managers
 │   │   ├── tools/           #   Dev tools (Git support)
+│   │   ├── cliUpdate/       #   CLI Update
 │   │   └── common/          #   Agent-agnostic shared implementations (WSL / CLI runner / cleanup / assets / profile tabs / files / JSON / TOML / SQLite / git)
 │   └── utils/               # Utilities
 ├── preload/                 # Safely bridges APIs to the renderer
@@ -185,11 +190,12 @@ src/
 ├── renderer/                # React + MUI UI
 │   ├── agents/              #   Per-agent screens and registry
 │   ├── tools/               #   Dev tools screens and registry
-│   ├── components/          #   Shared components (TitleBar/Dashboard/ToolsHome/AppSettings and agent-agnostic views)
+│   ├── components/          #   Shared components (TitleBar/Dashboard/ToolsHome/CliUpdate/AppSettings and agent-agnostic views)
 │   └── i18n/locales/        #   Locales (ja/ en/ × app and every agent)
 ├── shared/                  # Type definitions / constants
 │   ├── agents/              #   Agent-common types and per-agent constants/types
-│   └── tools/               #   Dev tools types and constants
+│   ├── tools/               #   Dev tools types and constants
+│   └── cliUpdate/           #   CLI Update types and version comparison
 └── public/                  # Icons, etc.
 ```
 

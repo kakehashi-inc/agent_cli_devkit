@@ -19,6 +19,7 @@ import { codexApi } from './agents/codex';
 import { grokApi } from './agents/grok';
 import { opencodeApi } from './agents/opencode';
 import { piApi } from './agents/pi';
+import { cliUpdateApi } from './cliUpdate';
 import { gitToolsApi } from './tools/git';
 
 const api: IpcApi = {
@@ -57,6 +58,7 @@ const api: IpcApi = {
             };
         },
     },
+    cliUpdate: cliUpdateApi,
     // ===== agent 別 API =====
     claude: claudeApi,
     codex: codexApi,

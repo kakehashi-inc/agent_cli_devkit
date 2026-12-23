@@ -7,11 +7,13 @@ import { useAgentInstallStore } from './store/useAgentInstallStore';
 import { Layout } from './components/Layout';
 import { Dashboard } from './components/Dashboard';
 import { AppSettings } from './components/AppSettings';
+import { CliUpdate } from './components/CliUpdate';
 import { UpdateNotification } from './components/UpdateNotification';
 import { WslMissingCommandsNotice } from './components/WslMissingCommandsNotice';
 import { AGENT_MODULES } from './agents/index';
 import { ToolsHome } from './components/ToolsHome';
 import { TOOL_GROUPS, TOOLS_HOME_PATH } from './tools/index';
+import { APP_SETTINGS_PATH, CLI_UPDATE_PATH } from './utils/paths';
 
 const isDev = import.meta.env.DEV;
 const Router = isDev ? BrowserRouter : HashRouter;
@@ -86,8 +88,9 @@ export const App: React.FC = () => {
                     <WslMissingCommandsNotice />
                     <Routes>
                         <Route path='/' element={<Dashboard />} />
-                        <Route path='/app-settings' element={<AppSettings />} />
+                        <Route path={APP_SETTINGS_PATH} element={<AppSettings />} />
                         <Route path={TOOLS_HOME_PATH} element={<ToolsHome />} />
+                        <Route path={CLI_UPDATE_PATH} element={<CliUpdate />} />
                         {/* 各 agent と開発ツールの機能ルートは registry から生成する。同じ部品を使う画面の間の移動でも状態を引き継がないよう、
                             画面の要素にルートごとの key を付ける */}
                         {[...AGENT_MODULES, ...TOOL_GROUPS].flatMap(module =>

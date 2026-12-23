@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- A CLI Update screen that shows the installed and latest version of each agent's CLI and updates the ones you choose, separately for the native OS and WSL.
+
+### Changed
+
+- Dev Tools is opened from the Dashboard or the menu instead of the title bar.
+- The menu also lists agents that are not installed, marked and placed last.
+
 ## [0.8.1] - 2026-12-10
 
 ### Added

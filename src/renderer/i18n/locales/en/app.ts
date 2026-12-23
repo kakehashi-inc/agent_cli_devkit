@@ -8,6 +8,7 @@ export default {
         dashboard: 'Dashboard',
         appSettings: 'App Settings',
         tools: 'Dev Tools',
+        cliUpdate: 'CLI Update',
     },
     dashboard: {
         title: 'Dashboard',

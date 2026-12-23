@@ -27,12 +27,15 @@ import {
     KeyboardArrowUp as CollapseGroupIcon,
     ChevronLeft as SubMenuIcon,
     Handyman as ToolsIcon,
+    SystemUpdateAlt as CliUpdateIcon,
 } from '@mui/icons-material';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { AGENT_MODULES } from '../agents/index';
+import { modulesByInstall } from '../agents/installOrder';
 import { useAgentInstallStore } from '../store/useAgentInstallStore';
 import { TOOLS_HOME_PATH } from '../tools/index';
+import { APP_SETTINGS_PATH, CLI_UPDATE_PATH } from '../utils/paths';
 
 /** 開発ツールの一覧画面か、その機能の画面か。 */
 const isToolsPath = (pathname: string) => pathname === TOOLS_HOME_PATH || pathname.startsWith(`${TOOLS_HOME_PATH}/`);
@@ -56,7 +59,7 @@ export const TitleBar: React.FC = () => {
     const [appNameClipped, setAppNameClipped] = useState(false);
     const installed = useAgentInstallStore(state => state.installed);
     const installFailed = useAgentInstallStore(state => state.failed);
-    // 入っている agent のグループだけを出す。判定が終わるまでは出さず、判定できなかったときはすべて出す。
+    // タイトルバーには入っている agent のグループだけを出す。判定が終わるまでは出さず、判定できなかったときはすべて出す。
     // 表示中の画面の agent は、入っていなくても出す（ダッシュボードから開いた画面の間を移れるようにするため）
     const visibleModules = AGENT_MODULES.filter(
         module =>
@@ -64,6 +67,8 @@ export const TitleBar: React.FC = () => {
             installed?.[module.id] === true ||
             module.features.some(feature => feature.path === location.pathname)
     );
+    // バーガーメニューには入っていない agent のグループも出す
+    const menuModules = modulesByInstall(installed);
 
     // 現在のルートが属するグループを自動展開する（ダッシュボードやメニューからの遷移に追従）。
     useEffect(() => {
@@ -239,17 +244,6 @@ export const TitleBar: React.FC = () => {
                     </IconButton>
                 </Tooltip>
 
-                {/* 開発ツール（一覧画面へ移る） */}
-                <Tooltip title={t('nav.tools')}>
-                    <IconButton
-                        size='medium'
-                        onClick={() => navigate(TOOLS_HOME_PATH)}
-                        sx={navIconSx(isToolsPath(location.pathname))}
-                    >
-                        <ToolsIcon />
-                    </IconButton>
-                </Tooltip>
-
                 {/* agent グループ（代表ボタンのみ表示。クリックで機能アイコンを展開し、
                     他グループを展開すると自動で閉じるアコーディオン方式） */}
                 {visibleModules.map(module => {
@@ -309,8 +303,8 @@ export const TitleBar: React.FC = () => {
                 <Tooltip title={t('nav.appSettings')}>
                     <IconButton
                         size='medium'
-                        onClick={() => navigate('/app-settings')}
-                        sx={navIconSx(location.pathname === '/app-settings')}
+                        onClick={() => navigate(APP_SETTINGS_PATH)}
+                        sx={navIconSx(location.pathname === APP_SETTINGS_PATH)}
                     >
                         <AppSettingsIcon />
                     </IconButton>
@@ -366,8 +360,21 @@ export const TitleBar: React.FC = () => {
                             slotProps={{ primary: { sx: { fontSize: '0.95rem' } } }}
                         />
                     </MenuItem>
+                    <MenuItem
+                        selected={location.pathname === CLI_UPDATE_PATH}
+                        onClick={() => handleNavigate(CLI_UPDATE_PATH)}
+                        onMouseEnter={() => setSubMenu(null)}
+                    >
+                        <ListItemIcon>
+                            <CliUpdateIcon />
+                        </ListItemIcon>
+                        <ListItemText
+                            primary={t('nav.cliUpdate')}
+                            slotProps={{ primary: { sx: { fontSize: '0.95rem' } } }}
+                        />
+                    </MenuItem>
                     {/* agent グループ（1 階層目）。ホバーで機能一覧のサブメニューを横に展開する */}
-                    {visibleModules.map(module => {
+                    {menuModules.map(module => {
                         const groupActive = module.features.some(f => f.path === location.pathname);
                         return (
                             <MenuItem
@@ -380,6 +387,9 @@ export const TitleBar: React.FC = () => {
                                 </ListItemIcon>
                                 <ListItemText
                                     primary={t(module.labelKey)}
+                                    secondary={
+                                        installed?.[module.id] === false ? t('dashboard.notInstalled') : undefined
+                                    }
                                     slotProps={{
                                         primary: {
                                             sx: { fontSize: '0.95rem', fontWeight: groupActive ? 600 : 400 },
@@ -391,8 +401,8 @@ export const TitleBar: React.FC = () => {
                     })}
                     <Divider />
                     <MenuItem
-                        selected={location.pathname === '/app-settings'}
-                        onClick={() => handleNavigate('/app-settings')}
+                        selected={location.pathname === APP_SETTINGS_PATH}
+                        onClick={() => handleNavigate(APP_SETTINGS_PATH)}
                         onMouseEnter={() => setSubMenu(null)}
                     >
                         <ListItemIcon>

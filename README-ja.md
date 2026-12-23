@@ -55,7 +55,11 @@ Agent CLI DevKit は、AI エージェント CLI（Claude Code / Codex CLI / Ant
 - **pi 設定** — 設定、外部コマンド（models.json の独自のモデルを含む）、指示ファイルを編集します。
 - **pi クリーンアップ** — 作業フォルダーごとのセッション（使用中の可能性があるものは確認してから）、プロジェクトの信頼の記録、一時パッケージのキャッシュ、保存されたモデルの一覧、ログ、クラッシュの記録を削除します。
 
-**開発ツール — Git支援**（タイトルバーかダッシュボードから開きます）
+**CLIアップデート**（ダッシュボードかメニューから開きます）
+
+- 各エージェントの CLI の入っているバージョンと最新バージョンを確認し、選んだものを CLI 自身の更新コマンドで更新します。更新のある CLI と、バージョンを確認できなかった CLI は、はじめからすべて選択されています。
+
+**開発ツール — Git支援**（ダッシュボードかメニューから開きます）
 
 - **対象ディレクトリの管理** — ツールが扱う git リポジトリを探すディレクトリを、環境（native と WSL の各 distro）ごとに登録します。開発ツール一覧の「Git支援」の横から開きます。各画面では、実行の前に探索パスを確認・編集できます。
 - **状態確認（status）** — 未コミット・未push・未pull の件数とサブモジュールのずれを一覧にします。
@@ -177,6 +181,7 @@ src/
 │   │   ├── opencode/        #   OpenCode 系マネージャ
 │   │   ├── pi/              #   pi 系マネージャ
 │   │   ├── tools/           #   開発ツール (Git支援)
+│   │   ├── cliUpdate/       #   CLIアップデート
 │   │   └── common/          #   agent 非依存の共通実装 (WSL / CLI 実行 / クリーンアップ / 資産 / プロファイルのタブ / ファイル / JSON / TOML / SQLite / git)
 │   └── utils/               # 各種ユーティリティ
 ├── preload/                 # renderer へ安全にAPIをブリッジ
@@ -185,11 +190,12 @@ src/
 ├── renderer/                # React + MUI UI
 │   ├── agents/              #   agent 別画面と registry
 │   ├── tools/               #   開発ツールの画面と registry
-│   ├── components/          #   共通コンポーネント (TitleBar/Dashboard/ToolsHome/AppSettings と agent 非依存の共通画面)
+│   ├── components/          #   共通コンポーネント (TitleBar/Dashboard/ToolsHome/CliUpdate/AppSettings と agent 非依存の共通画面)
 │   └── i18n/locales/        #   ロケール (ja/ en/ × app・各agent)
 ├── shared/                  # 型定義・定数
 │   ├── agents/              #   agent 共通型と agent 別定数/型 (claude/ codex/ agy/ grok/ opencode/ pi/)
-│   └── tools/               #   開発ツールの型と定数
+│   ├── tools/               #   開発ツールの型と定数
+│   └── cliUpdate/           #   CLIアップデートの型と版の比較
 └── public/                  # アイコン等
 ```
 
