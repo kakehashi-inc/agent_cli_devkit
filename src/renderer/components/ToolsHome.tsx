@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Accordion, AccordionDetails, AccordionSummary, Box, Typography } from '@mui/material';
-import { ExpandMore as ExpandMoreIcon } from '@mui/icons-material';
+import { Accordion, AccordionDetails, AccordionSummary, Box, Button, Typography } from '@mui/material';
+import { ExpandMore as ExpandMoreIcon, SystemUpdateAlt as CliUpdateIcon } from '@mui/icons-material';
+import { useNavigate } from 'react-router-dom';
 import { TOOL_GROUPS } from '../tools/index';
+import { CLI_UPDATE_PATH } from '../utils/paths';
 import { FeatureCardGrid } from './FeatureCardGrid';
 
 // 最後に展開していた機能グループを次回の表示で復元するための保存キー（'' はすべて閉じた状態）
@@ -17,10 +19,12 @@ const loadInitialExpandedId = (): string | null => {
 
 /**
  * 開発ツールの一覧画面。機能グループごとにアコーディオンでまとめ、各機能をカードで選ぶ。
+ * タイトルのすぐ横に、CLIアップデートへのボタンを置く。
  * グループ名のすぐ横に、グループ共通の操作（対象ディレクトリの管理など）を置く。
  */
 export const ToolsHome: React.FC = () => {
     const { t } = useTranslation();
+    const navigate = useNavigate();
     const [expandedId, setExpandedId] = useState<string | null>(loadInitialExpandedId);
 
     const handleChange = (id: string) => (_event: React.SyntheticEvent, isExpanded: boolean) => {
@@ -31,9 +35,14 @@ export const ToolsHome: React.FC = () => {
 
     return (
         <Box sx={{ p: 3 }}>
-            <Typography variant='h4' component='h1' sx={{ mb: 1 }}>
-                {t('tools.title')}
-            </Typography>
+            <Box sx={{ mb: 1, display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+                <Typography variant='h4' component='h1' sx={{ mr: 0.5 }}>
+                    {t('tools.title')}
+                </Typography>
+                <Button variant='outlined' startIcon={<CliUpdateIcon />} onClick={() => navigate(CLI_UPDATE_PATH)}>
+                    {t('nav.cliUpdate')}
+                </Button>
+            </Box>
             <Typography variant='body2' color='textSecondary' sx={{ mb: 2 }}>
                 {t('tools.desc')}
             </Typography>

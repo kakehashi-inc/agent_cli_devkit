@@ -19,7 +19,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- Dev Tools is opened from the Dashboard or the menu instead of the title bar.
 - The menu also lists agents that are not installed.
 - Cleanup items have shorter names and show where the files are.
 - Cleanup no longer hides items that are new or may be in use, so you can choose to delete them.

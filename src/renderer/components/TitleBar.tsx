@@ -244,6 +244,17 @@ export const TitleBar: React.FC = () => {
                     </IconButton>
                 </Tooltip>
 
+                {/* 開発ツール（一覧画面へ移る） */}
+                <Tooltip title={t('nav.tools')}>
+                    <IconButton
+                        size='medium'
+                        onClick={() => navigate(TOOLS_HOME_PATH)}
+                        sx={navIconSx(isToolsPath(location.pathname))}
+                    >
+                        <ToolsIcon />
+                    </IconButton>
+                </Tooltip>
+
                 {/* agent グループ（代表ボタンのみ表示。クリックで機能アイコンを展開し、
                     他グループを展開すると自動で閉じるアコーディオン方式） */}
                 {visibleModules.map(module => {

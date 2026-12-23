@@ -55,11 +55,11 @@ Agent CLI DevKit is an Electron desktop tool that manages the development enviro
 - **pi Settings** — Edit settings, external commands (including custom models in models.json), and instructions.
 - **pi Cleanup** — Delete sessions by working folder (asking first for ones that may be in use), project trust records, the temporary package cache, saved model lists, logs, crash records, temporary files, and old versions.
 
-**CLI Update** (opened from the Dashboard or the menu)
+**CLI Update** (opened from the Dashboard, Dev Tools, or the menu)
 
 - Check the installed and latest versions of each agent's CLI, and update the ones you choose with the CLI's own update command. CLIs that have an update, or whose version could not be checked, are selected by default.
 
-**Dev Tools — Git support** (opened from the Dashboard or the menu)
+**Dev Tools — Git support** (opened from the title bar, the Dashboard, or the menu)
 
 - **Target folders** — Register, per environment (the native OS and each WSL distribution), the folders whose git repositories the tools work on. Open it next to "Git support" in the Dev Tools list. Each screen lists the search paths first and lets you edit them before running.
 - **Status** — List uncommitted, unpushed, and unpulled changes and submodule drift.
