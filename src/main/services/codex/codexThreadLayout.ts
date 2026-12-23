@@ -1,15 +1,25 @@
 import { CODEX_DIR } from '../../../shared/agents/codex/constants';
 import type { AgentEnvironment } from '../../../shared/agents/types';
 import type { CleanupProbe } from '../common/cleanup/CleanupProbe';
+import type { CompactionDatabase } from '../common/sqlite/databaseCompaction';
 import type { SqliteAvailability, SqliteStore } from '../common/sqlite/sqliteStore';
 import type { HomeFs } from '../common/wsl/HomeFs';
 import { parseRolloutFileName, type RolloutName } from './codexRollouts';
-import { CODEX_DB_FILES, readStateThreads, type StateThreadRow } from './codexStateDb';
+import {
+    CODEX_DB_FILES,
+    isCodexDatabaseName,
+    isMessageBoardName,
+    readStateThreads,
+    type StateThreadRow,
+    type ThreadLink,
+} from './codexStateDb';
 
 const SESSIONS_DIR = 'sessions';
 const ARCHIVED_SESSIONS_DIR = 'archived_sessions';
 // ~/.codex と同じ名前の DB を置く、もう 1 つの場所。
 const SQLITE_DIR = 'sqlite';
+// セッションに含まれる画像の DB を置く場所。
+const ROLLOUT_IMAGES_DIR = 'rollout-images';
 
 /** スキャンと削除に使う環境ごとの操作。 */
 export interface CodexCleanupContext {
@@ -61,8 +71,14 @@ export interface ThreadLayout {
     sqlite: SqliteAvailability;
     // 行を読み書きする DB のフォルダ。データベースを扱えない環境では空。
     dbDirs: string[];
+    // 画像の DB のフォルダ。データベースを扱えない環境では空。
+    imageDbDirs: string[];
+    // エージェント同士の掲示板の DB の絶対パス。データベースを扱えない環境では空。
+    messageBoards: string[];
     // スレッド ID → threads の行
     rows: Map<string, StateThreadRow>;
+    // DB に記録された、サブエージェントの親子関係
+    spawned: ThreadLink[];
     // プロジェクト単位の表示を出せるか
     projectViewOffered: boolean;
 }
@@ -106,12 +122,22 @@ async function walkTree(probe: CleanupProbe, root: string): Promise<WalkedTree> 
     return tree;
 }
 
-/** 両方の DB フォルダの threads を読み、スレッド ID → 行と、プロジェクト単位の表示を出せるかを返す。 */
+/** セッションのファイルを置く 2 つのフォルダ（sessions と archived_sessions）を走査する。 */
+export async function walkSessionTrees(probe: CleanupProbe): Promise<[sessions: WalkedTree, archived: WalkedTree]> {
+    const codexDir = probe.join(await probe.homeDir(), CODEX_DIR);
+    return [
+        await walkTree(probe, probe.join(codexDir, SESSIONS_DIR)),
+        await walkTree(probe, probe.join(codexDir, ARCHIVED_SESSIONS_DIR)),
+    ];
+}
+
+/** 両方の DB フォルダの threads を読み、スレッド ID → 行と親子関係、プロジェクト単位の表示を出せるかを返す。 */
 async function readRows(
     store: SqliteStore,
     dbDirs: readonly string[]
-): Promise<{ rows: Map<string, StateThreadRow>; projectViewOffered: boolean }> {
+): Promise<Pick<ThreadLayout, 'rows' | 'spawned' | 'projectViewOffered'>> {
     const rows = new Map<string, StateThreadRow>();
+    const spawned: ThreadLink[] = [];
     let projectViewOffered = dbDirs.length > 0;
     for (const dir of dbDirs) {
         try {
@@ -121,12 +147,36 @@ async function readRows(
             for (const row of read.rows) {
                 if (!rows.has(row.id)) rows.set(row.id, row);
             }
+            spawned.push(...read.spawned);
         } catch (error) {
             console.error(`Failed to read the Codex threads in ${dir}:`, error);
             projectViewOffered = false;
         }
     }
-    return { rows, projectViewOffered };
+    return { rows, spawned, projectViewOffered };
+}
+
+/**
+ * ~/.codex と ~/.codex/sqlite にある CLI の DB。name は ~/.codex からの相対パス。画像の DB は、行を消すたびに
+ * ファイルを縮める設定で作られていて空き領域が残らないので含めない。
+ */
+export async function findCodexDatabases(probe: CleanupProbe): Promise<CompactionDatabase[]> {
+    const codexDir = probe.join(await probe.homeDir(), CODEX_DIR);
+    const listed = async (dir: string, prefix: string) =>
+        (await probe.list(dir, isCodexDatabaseName))
+            .filter(entry => entry.type === 'file')
+            .map(({ name, path }) => ({ name: `${prefix}${name}`, path }));
+    return [...(await listed(codexDir, '')), ...(await listed(probe.join(codexDir, SQLITE_DIR), `${SQLITE_DIR}/`))];
+}
+
+/** DB のフォルダにある、エージェント同士の掲示板の DB の絶対パス。 */
+async function findMessageBoards(probe: CleanupProbe, dbDirs: readonly string[]): Promise<string[]> {
+    const found: string[] = [];
+    for (const dir of dbDirs) {
+        const entries = await probe.list(dir, isMessageBoardName);
+        found.push(...entries.filter(entry => entry.type === 'file').map(entry => entry.path));
+    }
+    return found;
 }
 
 /** DB のフォルダに CLI の DB があるか。調べられなければあるものとする。 */
@@ -148,8 +198,7 @@ async function hasDatabases(store: SqliteStore, dbDirs: readonly string[]): Prom
 export async function loadThreadLayout(context: CodexCleanupContext): Promise<ThreadLayout> {
     const { probe, sqlite } = context;
     const codexDir = probe.join(await probe.homeDir(), CODEX_DIR);
-    const sessions = await walkTree(probe, probe.join(codexDir, SESSIONS_DIR));
-    const archived = await walkTree(probe, probe.join(codexDir, ARCHIVED_SESSIONS_DIR));
+    const [sessions, archived] = await walkSessionTrees(probe);
 
     const rollouts: RolloutFile[] = [];
     const byThread = new Map<string, RolloutFile[]>();
@@ -178,6 +227,8 @@ export async function loadThreadLayout(context: CodexCleanupContext): Promise<Th
         byThread,
         sqlite: usable ? { kind: 'available' } : availability,
         dbDirs,
+        imageDbDirs: usable ? [probe.join(codexDir, ROLLOUT_IMAGES_DIR)] : [],
+        messageBoards: await findMessageBoards(probe, dbDirs),
         ...(await readRows(sqlite, dbDirs)),
     };
 }

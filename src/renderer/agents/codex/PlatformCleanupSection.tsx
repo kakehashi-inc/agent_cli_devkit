@@ -11,7 +11,6 @@ import {
     TableHead,
     TableRow,
     Checkbox,
-    IconButton,
     Button,
     Alert,
     Dialog,
@@ -20,11 +19,7 @@ import {
     DialogContentText,
     DialogActions,
 } from '@mui/material';
-import {
-    KeyboardArrowDown as ExpandIcon,
-    KeyboardArrowRight as CollapseIcon,
-    DeleteSweep as DeleteIcon,
-} from '@mui/icons-material';
+import { DeleteSweep as DeleteIcon } from '@mui/icons-material';
 import {
     CODEX_ARCHIVED_SESSIONS_CLEANUP_KEY,
     CODEX_SESSION_PROJECTS_CLEANUP_KEY,
@@ -39,17 +34,25 @@ import type {
 import { formatBytes, formatCount } from '../../utils/format';
 import { CleanupChildRow, isVisibleCandidate } from '../../components/agent/CleanupManagerView';
 import {
-    CleanupCandidateNotice,
     CleanupConfirmWarnings,
     FailedPathsDialog,
+    cleanupOutcome,
+    cleanupOutcomeNotice,
     collectConfirmWarnings,
+    flattenChildren,
 } from '../../components/agent/CleanupDeleteDialogs';
-import { CleanupChildRegion, CleanupChildTable, CleanupColumns } from '../../components/agent/CleanupTableParts';
+import {
+    CleanupCandidateRow,
+    CleanupChildRegion,
+    CleanupChildTable,
+    CleanupColumns,
+    CleanupItemName,
+    CleanupNumberCell,
+} from '../../components/agent/CleanupTableParts';
 import {
     SessionDateRows,
     SessionProjectRow,
     SessionViewToggle,
-    flattenChildren,
     toggleNestedSelection,
     type SessionView,
 } from './SessionCleanupRows';
@@ -147,6 +150,8 @@ export const PlatformCleanupSection: React.FC<Props> = ({ env, label, onNotify, 
         return isVisibleCandidate(c);
     });
     const otherItems = otherReport?.items ?? [];
+    const labelOf = (c: CleanupCandidate) => t(`codex.cleanup.dir.${camelKey(c.key)}`);
+    const descriptionOf = (c: CleanupCandidate) => t(`codex.cleanup.desc.${camelKey(c.key)}`);
 
     /** 表示を切り替え、切り替え前の表示で選んでいたものを外す（見えない選択を残さない）。 */
     const changeSessionView = (view: SessionView) => {
@@ -259,14 +264,14 @@ export const PlatformCleanupSection: React.FC<Props> = ({ env, label, onNotify, 
         [candidates, checkedDirs, checkedChildren]
     );
 
-    // 使用中のものについての注意は、ファイルやフォルダーを消すものを選んだときだけ表示する。
-
     const handleDelete = async () => {
         setConfirmOpen(false);
         setDeleting(true);
         let hadError = false;
-        // 削除しようとして削除できなかった項目の数
-        let skippedCount = 0;
+        // 削除しようとして削除できなかった Codex の項目の数
+        let failedCount = 0;
+        // 削除に失敗した「その他のツール」の項目の数
+        let otherFailedCount = 0;
         let failed: string[] = [];
         let r: CleanupEnvReport | null = report;
         let o: OtherCleanupReport | null = otherReport;
@@ -274,7 +279,7 @@ export const PlatformCleanupSection: React.FC<Props> = ({ env, label, onNotify, 
             const hasChildSelection = Object.values(codexSelection.childSelections).some(a => a.length > 0);
             if (codexSelection.dirs.length > 0 || hasChildSelection) {
                 r = await window.agentCliDevkit.codex.cleanup.delete(env, codexSelection);
-                skippedCount += r.skipped?.length ?? 0;
+                failedCount = r.skipped?.length ?? 0;
                 failed = r.failedPaths ?? [];
             }
         } catch (error) {
@@ -284,7 +289,7 @@ export const PlatformCleanupSection: React.FC<Props> = ({ env, label, onNotify, 
         try {
             if (checkedOther.size > 0) {
                 o = await window.agentCliDevkit.codex.cleanup.deleteOther(env, Array.from(checkedOther));
-                skippedCount += o.skipped?.length ?? 0;
+                otherFailedCount = o.skipped?.length ?? 0;
             }
         } catch (error) {
             hadError = true;
@@ -299,11 +304,12 @@ export const PlatformCleanupSection: React.FC<Props> = ({ env, label, onNotify, 
             loadRequest.current += 1;
             setReloading(false);
             applyReports(r, o);
-            if (skippedCount > 0 || failed.length > 0) {
-                onNotify(t('common.cleanupDeleteFailed'), 'warning');
-            } else {
-                onNotify(t('codex.cleanup.deleteSuccess'), 'success');
-            }
+            // 消えたものと残ったものを伝える。OS のファイルロックなどで消せなかったものも、ここで警告になる。
+            const outcome = cleanupOutcome(candidates, r?.candidates ?? [], checkedDirs, checkedChildren, labelOf);
+            outcome.removed += checkedOther.size - otherFailedCount;
+            const anyFailed = failedCount > 0 || failed.length > 0 || otherFailedCount > 0;
+            const notice = cleanupOutcomeNotice(t, outcome, anyFailed, t('codex.cleanup.deleteSuccess'));
+            onNotify(notice.message, notice.severity);
         }
         // 削除できずに残ったパスは、最後にまとめて一覧で報告する。
         setFailedPaths(failed);
@@ -361,48 +367,23 @@ export const PlatformCleanupSection: React.FC<Props> = ({ env, label, onNotify, 
             (c.key === CODEX_SESSIONS_CLEANUP_KEY || c.key === CODEX_SESSION_PROJECTS_CLEANUP_KEY);
         return (
             <React.Fragment key={c.key}>
-                <TableRow sx={{ '&:hover': { bgcolor: 'action.hover' } }}>
-                    <TableCell padding='checkbox'>
-                        <Checkbox
-                            checked={allChecked}
-                            indeterminate={indeterminate}
-                            disabled={!c.exists}
-                            onChange={() => toggleDir(c.key)}
-                        />
-                    </TableCell>
-                    <TableCell>
-                        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 }}>
-                            <IconButton size='small' onClick={() => toggleExpanded(c.key)}>
-                                {isExpanded ? <ExpandIcon /> : <CollapseIcon />}
-                            </IconButton>
-                            <Typography variant='body2' sx={{ fontWeight: 'medium' }}>
-                                {t(`codex.cleanup.dir.${camelKey(c.key)}`)}
-                            </Typography>
-                            {hasViewToggle && (
-                                <SessionViewToggle view={activeSessionView} onChange={changeSessionView} />
-                            )}
-                        </Box>
-                    </TableCell>
-                    <TableCell>
-                        <Typography variant='body2' color='text.secondary'>
-                            {t(`codex.cleanup.desc.${camelKey(c.key)}`)}
-                        </Typography>
-                        <CleanupCandidateNotice candidate={c} />
-                    </TableCell>
-                    <TableCell align='right'>
-                        <Typography variant='body2' sx={{ fontFamily: 'monospace' }}>
-                            {formatCount(c.fileCount)}
-                        </Typography>
-                    </TableCell>
-                    <TableCell align='right'>
-                        <Typography variant='body2' sx={{ fontFamily: 'monospace' }}>
-                            {c.sizeUnknown ? '-' : formatBytes(c.size)}
-                        </Typography>
-                    </TableCell>
-                </TableRow>
+                <CleanupCandidateRow
+                    candidate={c}
+                    label={labelOf(c)}
+                    description={descriptionOf(c)}
+                    checked={allChecked}
+                    indeterminate={indeterminate}
+                    disabled={!c.exists}
+                    onToggle={() => toggleDir(c.key)}
+                    expanded={isExpanded}
+                    onToggleExpanded={() => toggleExpanded(c.key)}
+                    nameExtra={
+                        hasViewToggle && <SessionViewToggle view={activeSessionView} onChange={changeSessionView} />
+                    }
+                />
                 <CleanupChildRegion open={isExpanded}>
                     {children.length === 0 ? (
-                        <Typography variant='body2' color='text.secondary'>
+                        <Typography variant='body2' color='textSecondary'>
                             {t('codex.cleanup.noCandidates')}
                         </Typography>
                     ) : (
@@ -414,32 +395,14 @@ export const PlatformCleanupSection: React.FC<Props> = ({ env, label, onNotify, 
     };
 
     const renderDirRow = (c: CleanupCandidate) => (
-        <TableRow key={c.key} sx={{ '&:hover': { bgcolor: 'action.hover' } }}>
-            <TableCell padding='checkbox'>
-                <Checkbox checked={checkedDirs.has(c.key)} onChange={() => toggleDir(c.key)} />
-            </TableCell>
-            <TableCell>
-                <Typography variant='body2' sx={{ fontWeight: 'medium' }}>
-                    {t(`codex.cleanup.dir.${camelKey(c.key)}`)}
-                </Typography>
-            </TableCell>
-            <TableCell>
-                <Typography variant='body2' color='text.secondary'>
-                    {t(`codex.cleanup.desc.${camelKey(c.key)}`)}
-                </Typography>
-                <CleanupCandidateNotice candidate={c} />
-            </TableCell>
-            <TableCell align='right'>
-                <Typography variant='body2' sx={{ fontFamily: 'monospace' }}>
-                    {formatCount(c.fileCount)}
-                </Typography>
-            </TableCell>
-            <TableCell align='right'>
-                <Typography variant='body2' sx={{ fontFamily: 'monospace' }}>
-                    {c.sizeUnknown ? '-' : formatBytes(c.size)}
-                </Typography>
-            </TableCell>
-        </TableRow>
+        <CleanupCandidateRow
+            key={c.key}
+            candidate={c}
+            label={labelOf(c)}
+            description={descriptionOf(c)}
+            checked={checkedDirs.has(c.key)}
+            onToggle={() => toggleDir(c.key)}
+        />
     );
 
     if (loading) {
@@ -510,27 +473,24 @@ export const PlatformCleanupSection: React.FC<Props> = ({ env, label, onNotify, 
                                             />
                                         </TableCell>
                                         <TableCell>
-                                            <Typography variant='body2' sx={{ fontWeight: 'medium' }}>
-                                                {t(`codex.cleanup.other.label.${camelKey(item.key)}`)}
-                                            </Typography>
+                                            <CleanupItemName
+                                                label={t(`codex.cleanup.other.label.${camelKey(item.key)}`)}
+                                                location={item.location}
+                                            />
                                         </TableCell>
                                         <TableCell>
-                                            <Typography variant='body2' color='text.secondary'>
+                                            <Typography variant='body2' color='textSecondary'>
                                                 {t(`codex.cleanup.other.desc.${camelKey(item.key)}`)}
                                             </Typography>
                                         </TableCell>
-                                        <TableCell align='right'>
-                                            <Typography variant='body2' sx={{ fontFamily: 'monospace' }}>
-                                                {item.metricKind === 'size' ? formatCount(item.fileCount ?? 0) : '-'}
-                                            </Typography>
-                                        </TableCell>
-                                        <TableCell align='right'>
-                                            <Typography variant='body2' sx={{ fontFamily: 'monospace' }}>
-                                                {item.metricKind === 'size'
-                                                    ? formatBytes(item.metricValue)
-                                                    : t('codex.cleanup.other.registered', { count: item.metricValue })}
-                                            </Typography>
-                                        </TableCell>
+                                        <CleanupNumberCell>
+                                            {item.metricKind === 'size' ? formatCount(item.fileCount ?? 0) : '-'}
+                                        </CleanupNumberCell>
+                                        <CleanupNumberCell>
+                                            {item.metricKind === 'size'
+                                                ? formatBytes(item.metricValue)
+                                                : t('codex.cleanup.other.registered', { count: item.metricValue })}
+                                        </CleanupNumberCell>
                                     </TableRow>
                                 ))}
                             </TableBody>

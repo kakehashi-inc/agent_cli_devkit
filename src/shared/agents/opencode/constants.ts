@@ -1,3 +1,4 @@
+import { databaseCompactionCandidate } from '../databaseCompaction';
 import type { CleanupCandidateSpec, PluginCapabilities, SettingsFieldSpec } from '../types';
 import { wslCliTest } from '../wsl';
 
@@ -98,43 +99,124 @@ export const OPENCODE_PLUGIN_CAPABILITIES: PluginCapabilities = {
     packageSource: true,
 };
 
-// OpenCode の公式 XDG ディレクトリ（cache / data / state）のうち、再生成されるデータと履歴だけを対象にする。
-// データベース（opencode.db*。資格情報と保存済みの権限を含むためファイルごとは消さない）は、
-// セッション履歴を OpenCode の CLI（session delete）で消す候補（sessions）と、
-// ワークスペースのパスごとの行をデータベースから直接消す候補（projects）として扱う。
-// ワークツリー（worktree）、
-// サービスの設定と登録（service.json）、永続ターミナル（pty）、ロック（locks。OpenCode が古いものを自動で回収する）、
-// TUI の状態（model.json / session.json / prompt-stash.jsonl）、設定ファイルと資産は対象にしない。
+// 対象は OpenCode が作るデータのうち、再生成されるもの、履歴、残された一時ファイル。
+// セッションは CLI（session delete）で消し（sessions）、ワークスペースのパスごとの記録はデータベースから直接消す（projects）。
+// 次のものは対象にしない。
+// - opencode.db とチャンネル別のデータベースのファイル（資格情報と保存済みの権限を含むため、中の行だけを消す）
+// - 資格情報（auth.json、mcp-auth.json）と、サービスの設定と登録（service.json）
+// - git のワークツリー（worktree）の実フォルダー
+// - 永続ターミナル（pty）と、OpenCode が古いものを自動で回収するロック（locks）と入力欄の添付（prompt-media）
+// - ターミナル UI で選んだモデルとピン留めしたセッション（model.json、session.json）
+// - 設定ファイルと、エージェント・スキル・コマンド・プラグイン
 export const CLEANUP_CANDIDATES: CleanupCandidateSpec[] = [
-    { key: 'cache', path: '.cache/opencode', defaultChecked: false },
-    { key: 'logs', path: '.local/share/opencode/log', defaultChecked: false },
-    { key: 'tool-output', path: '.local/share/opencode/tool-output', defaultChecked: false },
-    { key: 'shell-output', path: '.local/share/opencode/shell', defaultChecked: false },
+    { key: 'cache', path: '.cache/opencode', location: '~/.cache/opencode', defaultChecked: false },
+    { key: 'logs', path: '.local/share/opencode/log', location: '~/.local/share/opencode/log', defaultChecked: false },
+    {
+        key: 'tool-output',
+        path: '.local/share/opencode/tool-output',
+        location: '~/.local/share/opencode/tool-output',
+        defaultChecked: false,
+    },
+    {
+        key: 'shell-output',
+        path: '.local/share/opencode/shell',
+        location: '~/.local/share/opencode/shell',
+        defaultChecked: false,
+    },
     {
         key: 'snapshot',
         path: '.local/share/opencode/snapshot',
+        location: '~/.local/share/opencode/snapshot',
         defaultChecked: false,
         expandable: true,
         childKind: 'dir',
     },
-    { key: 'repos', path: '.local/share/opencode/repos', defaultChecked: false, expandable: true, childKind: 'dir' },
+    {
+        key: 'repos',
+        path: '.local/share/opencode/repos',
+        location: '~/.local/share/opencode/repos',
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+    },
     {
         key: 'prompt-history',
         path: '.local/state/opencode/prompt-history.jsonl',
+        location: '~/.local/state/opencode/prompt-history.jsonl',
         kind: 'file',
         defaultChecked: false,
     },
-    { key: 'frecency', path: '.local/state/opencode/frecency.jsonl', kind: 'file', defaultChecked: false },
-    // セッション履歴。パスは持たず、CLI で一覧・削除する（子要素 = 親なしのセッション）。
-    { key: 'sessions', defaultChecked: false, expandable: true, childKind: 'dir' },
-    // ワークスペースのパスごとの行。パスは持たず、データベースから一覧・削除する（子要素 = パス）。
+    {
+        key: 'prompt-stash',
+        path: '.local/state/opencode/prompt-stash.jsonl',
+        location: '~/.local/state/opencode/prompt-stash.jsonl',
+        kind: 'file',
+        defaultChecked: false,
+    },
+    {
+        key: 'frecency',
+        path: '.local/state/opencode/frecency.jsonl',
+        location: '~/.local/state/opencode/frecency.jsonl',
+        kind: 'file',
+        defaultChecked: false,
+    },
+    // チャンネル（latest など）ごとのフォルダー（子要素 = チャンネル）。
+    {
+        key: 'tui-state',
+        location: '~/.local/state/opencode/*/tui',
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+    },
+    {
+        key: 'plans',
+        path: '.opencode/plan',
+        location: '~/.opencode/plan',
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+    },
+    {
+        key: 'temp-files',
+        location: '{temp}opencode/*, {temp}opencode-debug-*, {temp}opencode-untracked-*',
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+    },
+    // セッション履歴。CLI で一覧・削除する（子要素 = 親なしのセッション）。
+    {
+        key: 'sessions',
+        location: '~/.local/share/opencode/opencode.db',
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+    },
+    // 1.x のセッションの行（子要素 = 行が残るデータベース）。
+    {
+        key: 'legacy-sessions',
+        location: '~/.local/share/opencode/opencode*.db',
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+    },
+    // -wal と -shm を含めて 1 件にする。
+    {
+        key: 'next-database',
+        location: '~/.local/share/opencode/opencode-next.db',
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+    },
+    // ワークスペースのパスごとの行。データベースから一覧・削除する（子要素 = パス）。
     {
         key: 'projects',
+        location: '~/.local/share/opencode/opencode.db',
         defaultChecked: false,
         expandable: true,
         childKind: 'dir',
         confirmWarningKey: 'opencode.cleanup.confirmWarning.projects',
     },
+    databaseCompactionCandidate('~/.local/share/opencode/opencode*.db'),
 ];
 
 // セッション履歴を保存するデータベース（XDG データ領域の opencode.db。OpenCode 2 の正式リリースが使う名前）。

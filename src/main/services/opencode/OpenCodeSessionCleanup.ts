@@ -6,6 +6,7 @@ import { MINUTE_MS } from '../common/cleanup/resolvedCleanup';
 import { HomeFs } from '../common/wsl/HomeFs';
 import type { WslDetector } from '../common/wsl/WslDetector';
 import { openCodeCliAvailable } from './openCodeCli';
+import { readSessionParents, removeSessionRemains } from './openCodeSessionRemains';
 
 // 一覧で一度に取得する件数の上限（子セッションを含む）。超える分は削除を繰り返して取り切る。
 const LIST_LIMIT = 1000;
@@ -29,9 +30,17 @@ interface SessionEntry {
     inUse?: InUseReason;
 }
 
+/** セッションと、その親のセッションの ID。 */
+interface SessionParent {
+    id: string;
+    parentId: string | null;
+}
+
 interface SessionListing {
     // 親なしのセッション（新しい順）
     entries: SessionEntry[];
+    // 一覧に入ったすべてのセッションの親子関係
+    parents: SessionParent[];
     // 一覧が上限に達したか（一覧に入らなかった古いセッションが残っている可能性がある）
     truncated: boolean;
 }
@@ -95,13 +104,14 @@ function sessionIdOf(name: string): string | undefined {
  * OpenCode 2 の履歴（opencode.db 内のセッション）を CLI で消すクリーンアップ候補。
  * `opencode api GET /api/session`（全プロジェクトのセッションを子セッションを含めて更新日時の新しい順）で一覧し、
  * 親なしのセッションを候補にして、`opencode session delete`（子セッションを含めて削除）で消す。
- * いずれも環境の中（WSL は distro の中）の private サーバー（--standalone）で実行し、資格情報・保存済みの権限・
+ * いずれも環境の中（WSL は distro の中）の private サーバー（--standalone）で実行する。CLI が残す、消したセッションの成果物・
+ * 自動実行・添付・プラグインの記録・通知の設定・生成した画像と動画は、続けて片付ける。資格情報・保存済みの権限・
  * アカウントなどデータベースの他の内容には触れない。OpenCode 2 が見つからない環境と、データベース（OPENCODE_DATABASE_REL）が
  * 無い環境では、セッション用のコマンドを実行せずにセッションが無いものとして扱う。
  * 実行中かどうかは CLI から得られないため、自身か子孫（サブエージェントのセッション）が直近 5 分以内に更新された
  * セッションと、更新日時が分からないセッションは使用中の可能性があるものとし、利用者が承認したものだけを削除する。
  * 選択・承認されたセッションは表示名の末尾の ID で特定する（タイトルが変わっても同じものを消す）。
- * 削除に失敗したセッション（使用中でロックされている場合など）・個別に選択したが承認されていない使用中の可能性がある
+ * 削除に失敗したセッション（使用中でロックされている場合など）・付随するものが残ったセッション・個別に選択したが承認されていない使用中の可能性がある
  * セッション・見つからないセッションは消せなかったものとして返す。
  */
 export class OpenCodeSessionCleanup implements CleanupHandler {
@@ -115,9 +125,9 @@ export class OpenCodeSessionCleanup implements CleanupHandler {
      * CLI が失敗した場合は例外を投げる。
      */
     private async list(env: AgentEnvironment): Promise<SessionListing> {
-        if (!(await openCodeCliAvailable(this.runner, env))) return { entries: [], truncated: false };
+        if (!(await openCodeCliAvailable(this.runner, env))) return { entries: [], parents: [], truncated: false };
         if (!(await new HomeFs(env, this.detector).exists(OPENCODE_DATABASE_REL))) {
-            return { entries: [], truncated: false };
+            return { entries: [], parents: [], truncated: false };
         }
         // メソッドとパスで呼ぶ形式では --param がクエリに付かないため、クエリはパスに含める。
         const result = await this.runner.run(
@@ -129,7 +139,7 @@ export class OpenCodeSessionCleanup implements CleanupHandler {
         if (!result.ok) throw new Error(`opencode api failed: ${result.stderr.trim() || result.exitCode}`);
         const parsed: unknown = JSON.parse(result.stdout);
         const data = (parsed as { data?: unknown }).data;
-        if (!Array.isArray(data)) return { entries: [], truncated: false };
+        if (!Array.isArray(data)) return { entries: [], parents: [], truncated: false };
         const now = Date.now();
         const items: SessionItem[] = [];
         for (const item of data) {
@@ -155,7 +165,11 @@ export class OpenCodeSessionCleanup implements CleanupHandler {
                 ...(inUse ? { inUse } : {}),
             });
         }
-        return { entries: toEntries(items), truncated: data.length >= LIST_LIMIT };
+        return {
+            entries: toEntries(items),
+            parents: items.map(item => ({ id: item.id, parentId: item.parentID ?? null })),
+            truncated: data.length >= LIST_LIMIT,
+        };
     }
 
     /** セッションを 1 件削除し、削除できたかを返す。 */
@@ -177,43 +191,74 @@ export class OpenCodeSessionCleanup implements CleanupHandler {
             size: 0,
             fileCount: 1,
             sizeUnknown: true,
-            ...(entry.inUse
-                ? { excluded: 'in-use' as const, inUseSessions: [{ id: entry.id, reason: entry.inUse }] }
-                : {}),
+            ...(entry.inUse ? { inUseSessions: [{ id: entry.id, reason: entry.inUse }] } : {}),
         }));
     }
 
-    async remove(env: AgentEnvironment, names: 'all' | string[], approved: readonly string[]): Promise<string[]> {
+    async remove(
+        env: AgentEnvironment,
+        names: 'all' | string[],
+        approved: readonly string[],
+        failedPaths: string[] = []
+    ): Promise<string[]> {
         const approvedIds = new Set(approved.map(sessionIdOf).filter((id): id is string => id !== undefined));
-        return names === 'all' ? this.removeAll(env, approvedIds) : this.removeSelected(env, names, approvedIds);
+        return names === 'all'
+            ? this.removeAll(env, approvedIds, failedPaths)
+            : this.removeSelected(env, names, approvedIds, failedPaths);
+    }
+
+    /**
+     * セッションを順に削除し、削除できたものに付随して残る行とファイルを片付ける。parents は削除する前の親子関係。
+     * 削除できなかったセッションと、付随するものが残ったセッションの ID を返す。
+     */
+    private async deleteSessions(
+        env: AgentEnvironment,
+        entries: readonly SessionEntry[],
+        parents: readonly SessionParent[],
+        failedPaths: string[]
+    ): Promise<Set<string>> {
+        const deleted: string[] = [];
+        const failed = new Set<string>();
+        for (const entry of entries) {
+            if (await this.deleteSession(env, entry)) deleted.push(entry.id);
+            else failed.add(entry.id);
+        }
+        if (deleted.length > 0 && !(await removeSessionRemains(env, this.detector, deleted, parents, failedPaths))) {
+            deleted.forEach(id => failed.add(id));
+        }
+        return failed;
     }
 
     /**
      * 選択されたセッションを名前の ID で特定して削除する。一覧に無い・承認されていない使用中の可能性がある・
-     * 削除に失敗したものの名前を返す。
+     * 削除に失敗した・付随するものが残ったものの名前を返す。
      */
-    private async removeSelected(env: AgentEnvironment, names: string[], approvedIds: Set<string>): Promise<string[]> {
-        const listed = new Map((await this.list(env)).entries.map(entry => [entry.id, entry]));
-        const skipped: string[] = [];
-        for (const name of names) {
-            const id = sessionIdOf(name);
-            const entry = id ? listed.get(id) : undefined;
-            const allowed = entry !== undefined && (!entry.inUse || approvedIds.has(entry.id));
-            if (!entry || !allowed || !(await this.deleteSession(env, entry))) skipped.push(name);
-        }
-        return skipped;
+    private async removeSelected(
+        env: AgentEnvironment,
+        names: string[],
+        approvedIds: Set<string>,
+        failedPaths: string[]
+    ): Promise<string[]> {
+        const { entries, parents } = await this.list(env);
+        const wanted = new Set(names.map(sessionIdOf));
+        const targets = entries.filter(entry => wanted.has(entry.id) && (!entry.inUse || approvedIds.has(entry.id)));
+        const related = targets.length > 0 ? [...parents, ...(await readSessionParents(env, this.detector))] : [];
+        const failed = await this.deleteSessions(env, targets, related, failedPaths);
+        const removed = new Set(targets.map(entry => entry.id).filter(id => !failed.has(id)));
+        return names.filter(name => !removed.has(sessionIdOf(name) ?? ''));
     }
 
     /**
      * 使用中の可能性が無いセッションと、承認された使用中の可能性があるセッションをすべて削除する。
-     * 一覧の上限を超える分は、一覧と削除を繰り返して取り切る。削除に失敗したものの名前を返し、承認されていない使用中の
-     * 可能性があるセッションは削除の対象ではないため黙って残す。2 回目以降の一覧に失敗した場合と、取り切れないまま
+     * 一覧の上限を超える分は、一覧と削除を繰り返して取り切る。削除に失敗したものと付随するものが残ったものの名前を返し、
+     * 承認されていない使用中の可能性があるセッションは削除の対象ではないため黙って残す。2 回目以降の一覧に失敗した場合と、取り切れないまま
      * （一覧が上限に達したまま新しく消せるものが無くなった場合と、繰り返しの上限に達した場合）終わった場合は
      * HandledRemovalIncomplete を投げる。
      */
-    private async removeAll(env: AgentEnvironment, approvedIds: Set<string>): Promise<string[]> {
+    private async removeAll(env: AgentEnvironment, approvedIds: Set<string>, failedPaths: string[]): Promise<string[]> {
         const deleted = new Set<string>();
         const skipped = new Map<string, string>();
+        let stored: SessionParent[] | undefined;
         for (let round = 0; ; round++) {
             let listing: SessionListing;
             try {
@@ -238,9 +283,11 @@ export class OpenCodeSessionCleanup implements CleanupHandler {
                     new Error(`stopped after ${MAX_ROUNDS} rounds`)
                 );
             }
+            stored ??= await readSessionParents(env, this.detector);
+            const failed = await this.deleteSessions(env, targets, [...listing.parents, ...stored], failedPaths);
             for (const entry of targets) {
-                if (await this.deleteSession(env, entry)) deleted.add(entry.id);
-                else skipped.set(entry.id, entry.name);
+                if (failed.has(entry.id)) skipped.set(entry.id, entry.name);
+                else deleted.add(entry.id);
             }
         }
     }

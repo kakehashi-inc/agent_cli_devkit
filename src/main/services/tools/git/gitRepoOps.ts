@@ -91,6 +91,12 @@ export async function listRemotes(
     return { result, remotes: result.stdout.split(/\r?\n/).filter(Boolean) };
 }
 
+/** git の設定の値。未設定なら null。 */
+export async function readGitConfig(exec: GitExecutor, repo: string, key: string): Promise<string | null> {
+    const result = await exec.git(repo, ['config', '--get', key]);
+    return result.code === 0 ? result.stdout.trim() || null : null;
+}
+
 /** upstream の名前（origin/main など）。未設定なら null。 */
 export async function getUpstream(exec: GitExecutor, repo: string): Promise<string | null> {
     const result = await exec.git(repo, ['rev-parse', '--abbrev-ref', '@{u}']);

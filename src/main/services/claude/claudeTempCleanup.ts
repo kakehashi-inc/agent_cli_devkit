@@ -25,22 +25,27 @@ import {
     isAbsolutePathOn,
     pathCompareKey,
     projectNameCandidates,
+    projectNameHashes,
     projectNameKey,
     readHistoryProjects,
     readSessionCwd,
 } from './claudeProjectPaths';
 import { readClaudeRecordIndex, removeClaudeRecordKeys, type ClaudeRecordIndex } from './claudeProjectRecords';
+import { claudeHistoryPath, listClaudeSessionArtifacts, removeClaudeHistoryLines } from './claudeSessionArtifacts';
+import { claudeTempBases, claudeTempRoots } from './claudeTempRoots';
 
 // ~/.claude 配下の構成
 const PROJECTS_DIR = 'projects';
 const SESSIONS_DIR = 'sessions';
-const SETTINGS_FILE = 'settings.json';
 const HISTORY_FILE = 'history.jsonl';
 // プロジェクトの自動メモリ（~/.claude/projects/<プロジェクト名>/memory）
 const MEMORY_DIR = 'memory';
-// 一時ルート（Windows は <一時フォルダ>/claude、それ以外は <一時フォルダ>/claude-<uid>）
-const WINDOWS_TEMP_ROOT = 'claude';
-const POSIX_TEMP_ROOT = /^claude-\d+$/;
+// コネクターから保存したファイル（~/.claude/projects/<プロジェクト名>.<ハッシュ>/connector-downloads/<セッション ID>）
+const CONNECTOR_DOWNLOADS_DIR = 'connector-downloads';
+// 一時ルート配下のセッションの作業フォルダは、<プロジェクト名のハッシュ>/<セッション ID>、<プロジェクト名>/<セッション ID>、
+// s/<番号> のいずれか
+const PROJECT_HASH = /^[0-9a-f]{16}$/;
+const NUMBERED_WORK_DIR = 's';
 const BASH_EDIT_DIFF_DIR = 'bash-edit-diff';
 const BUNDLED_SKILLS_DIR = 'bundled-skills';
 // MCP ログのキャッシュ（env-paths の claude-cli-nodejs）
@@ -55,7 +60,6 @@ const BASH_EDIT_DIFF_ENTRY = /^([0-9a-f-]+)-\d+-[0-9a-f]{16}$/;
 // 実行中セッションの登録（<pid>.json）
 const REGISTRATION_FILE = /^\d+\.json$/;
 const REGISTRATION_MAX_BYTES = 64 * 1024;
-const SETTINGS_MAX_BYTES = 1024 * 1024;
 const HISTORY_MAX_BYTES = 16 * 1024 * 1024;
 // 会話記録の作業フォルダを読むときに読む先頭と末尾の大きさ
 const SESSION_SCAN_BYTES = 64 * 1024;
@@ -78,6 +82,12 @@ export interface ClaudeCleanupContext {
 interface ProjectRecordEntry extends ResolvedChild {
     // セッションのエントリならセッション ID（小文字）
     sessionId?: string;
+}
+
+/** エントリに付随して消すもの。 */
+interface ProjectPart extends ResolvedChild {
+    // 使用中の可能性があるか（実行中のセッションのもの、または実行中のセッションが分からないとき）
+    mayBeInUse?: boolean;
 }
 
 /**
@@ -105,10 +115,13 @@ export interface ClaudeProjectGroup {
     keptHistory: number;
     // 一覧できなかったプロジェクト名のディレクトリ
     unlisted: string[];
-    // セッションの作業フォルダ・bash-edit-diff・MCP ログ。実行中のセッションのものは in-use。
-    parts: ResolvedChild[];
-    // 使用中の判定の前の MCP ログ
-    mcpLogs: ResolvedChild[];
+    // 会話記録か一時物を行に入れたセッションの ID（小文字）
+    sessionIds: Set<string>;
+    // エントリに付随して消すもの（セッションの作業フォルダ・bash-edit-diff・~/.claude 配下のセッションごとの保存物・
+    // MCP ログなど）
+    parts: ProjectPart[];
+    // 特定のセッションに結び付かない付随物（MCP ログなど）。使用中の判定の前のもの
+    wholeParts: ResolvedChild[];
     // エントリ・一時物を残す根拠になったセッション（識別子 → セッション）
     inUseSessions: Map<string, CleanupInUseSession>;
 }
@@ -135,10 +148,10 @@ interface SlugState {
     rows: Set<ClaudeProjectGroup>;
     // セッション ID → 行
     sessionRows: Map<string, ClaudeProjectGroup>;
-    // どのパスのものか分けられない MCP ログ。この名前の行をすべて消すときだけ消す
-    sharedLogs: ResolvedChild[];
-    // 一時ルート配下の <プロジェクト名> ディレクトリ（作業フォルダの削除後に空なら削除する）
-    tempDirs: string[];
+    // どのパスのものか分けられない付随物（MCP ログなど）。この名前の行をすべて消すときだけ消す
+    sharedParts: ProjectPart[];
+    // 付随物が入っていたディレクトリ（一時ルート配下のプロジェクトのディレクトリなど。付随物の削除後に空なら、並び順に削除する）
+    partDirs: string[];
 }
 
 /** 実行中として扱うセッション。 */
@@ -176,13 +189,12 @@ interface ClaudeTempLayout {
     recordIndex: ClaudeRecordIndex;
     bundledSkills: ResolvedChild[];
     bashEditDiff: ResolvedChild[];
+    workspaces: ResolvedChild[];
 }
 
 interface Registrations {
     // 実行中として登録されたセッション
     sessions: RunningSession[];
-    // 実行中として登録されたセッションのバージョン
-    versions: Set<string>;
     // 登録の作業フォルダ（原文）
     cwds: Set<string>;
     // すべての登録を読めたか。一覧できない・読めない・解析できない登録があれば false（実行中のセッションが分からない）。
@@ -219,7 +231,13 @@ function sessionHash(sessionId: string): string {
 }
 
 function toChild(entry: ProbeEntry, name = entry.path): ResolvedChild {
-    return { name, path: entry.path, type: 'dir', size: entry.size, fileCount: entry.fileCount };
+    return {
+        name,
+        path: entry.path,
+        type: entry.type === 'other' ? 'link' : entry.type,
+        size: entry.size,
+        fileCount: entry.fileCount,
+    };
 }
 
 /** 作業フォルダの絶対パスを符号化したプロジェクト名か（英数字以外は '-'。先頭はドライブ・UNC・'/' 由来）。 */
@@ -227,45 +245,13 @@ function isEncodedProjectName(probe: CleanupProbe, name: string): boolean {
     return (probe.os === 'win32' ? /^(?:[A-Za-z]-)?-[A-Za-z0-9-]*$/ : /^-[A-Za-z0-9-]*$/).test(name);
 }
 
-/** ~/.claude/settings.json の env.CLAUDE_CODE_TMPDIR。無ければ ''。 */
-async function settingsTmpdir(probe: CleanupProbe, claudeDir: string): Promise<string> {
-    const [head] = await probe.readHeads([probe.join(claudeDir, SETTINGS_FILE)], SETTINGS_MAX_BYTES);
-    if (!head) return '';
-    try {
-        const settings = JSON.parse(head.toString('utf8')) as { env?: Record<string, unknown> };
-        const value = settings.env?.CLAUDE_CODE_TMPDIR;
-        return typeof value === 'string' ? value : '';
-    } catch {
-        return '';
-    }
-}
-
 /**
- * 一時ルートを返す（先頭が既定の一時フォルダのもの）。OS の一時フォルダと CLAUDE_CODE_TMPDIR
- * （プロセス環境と settings.json の env）の直下にある、リンクではない実行ユーザー所有のディレクトリだけを扱う。
+ * ~/.claude/projects 直下の <プロジェクト名>.<ハッシュ> の、プロジェクト名の部分。この形でなければ null
+ * （プロジェクト名は '.' を含まない）。
  */
-async function resolveTempRoots(probe: CleanupProbe, claudeDir: string): Promise<string[]> {
-    const bases = [...(await probe.tempDirs())];
-    for (const value of [await probe.envVar('CLAUDE_CODE_TMPDIR'), await settingsTmpdir(probe, claudeDir)]) {
-        const trimmed = value.trim();
-        if (trimmed && isAbsolutePathOn(probe.os, trimmed)) bases.push(trimmed);
-    }
-    const seen = new Set<string>();
-    const roots: string[] = [];
-    for (const base of bases) {
-        const found =
-            probe.os === 'win32'
-                ? await probe.listNested(probe.join(base, WINDOWS_TEMP_ROOT), 0)
-                : (await probe.listNested(base, 1)).filter(entry => POSIX_TEMP_ROOT.test(entry.rel));
-        for (const entry of found) {
-            if (entry.type !== 'dir' || !entry.ownedBySelf) continue;
-            const key = probe.os === 'win32' ? entry.path.toLowerCase() : entry.path;
-            if (seen.has(key)) continue;
-            seen.add(key);
-            roots.push(entry.path);
-        }
-    }
-    return roots;
+function sideProjectName(probe: CleanupProbe, name: string): string | null {
+    const base = /^([^.]+)\.[^.]+$/.exec(name)?.[1];
+    return base && isEncodedProjectName(probe, base) ? base : null;
 }
 
 /** MCP ログのキャッシュの場所（プロジェクト名のディレクトリが並ぶ）。 */
@@ -296,13 +282,13 @@ function parseRegistration(head: Buffer | null): Record<string, unknown> | null 
 }
 
 /**
- * ~/.claude/sessions/<pid>.json に実行中として登録されたセッションの ID・バージョン・作業フォルダ・名前を集める。
+ * ~/.claude/sessions/<pid>.json に実行中として登録されたセッションの ID・作業フォルダ・名前を集める。
  * プロセスは調べないため、登録した環境（pidDomain の OS・ホスト名）は問わず、すべての登録を実行中として扱う。
  * sessions が無い場合だけ登録なしとし、一覧できない・読めない・解析できない登録が 1 件でもあれば
  * complete を false にする（どのセッションが実行中か分からない）。
  */
 async function readRegistrations(probe: CleanupProbe, hostProbe: CleanupProbe | null): Promise<Registrations> {
-    const result: Registrations = { sessions: [], versions: new Set(), cwds: new Set(), complete: true };
+    const result: Registrations = { sessions: [], cwds: new Set(), complete: true };
     for (const source of hostProbe ? [probe, hostProbe] : [probe]) {
         const dir = source.join(await source.homeDir(), CLAUDE_DIR, SESSIONS_DIR);
         const listed = await source.tryListNested(dir, 1);
@@ -322,9 +308,6 @@ async function readRegistrations(probe: CleanupProbe, hostProbe: CleanupProbe | 
             if (!registration) {
                 result.complete = false;
                 return;
-            }
-            if (typeof registration.version === 'string' && registration.version.length > 0) {
-                result.versions.add(registration.version);
             }
             const sessionId =
                 typeof registration.sessionId === 'string' && SESSION_ID.test(registration.sessionId)
@@ -472,7 +455,7 @@ async function buildLayout(context: ClaudeCleanupContext, approved: readonly str
     const registrations = await readRegistrations(probe, hostProbe);
     // 実行中のセッションを判定できない場合は、セッション単位の一時物と会話記録をすべて残す
     const unknownRunning = !registrations.complete;
-    const roots = await resolveTempRoots(probe, claudeDir);
+    const roots = await claudeTempRoots(probe, await claudeTempBases(probe, claudeDir));
 
     // 利用者が削除を承認した行
     const approvedRows = new Set(approved.map(name => pathCompareKey(os, name)));
@@ -508,8 +491,8 @@ async function buildLayout(context: ClaudeCleanupContext, approved: readonly str
                 paths: new Set(),
                 rows: new Set(),
                 sessionRows: new Map(),
-                sharedLogs: [],
-                tempDirs: [],
+                sharedParts: [],
+                partDirs: [],
             };
             slugs.set(key, slug);
         }
@@ -529,8 +512,9 @@ async function buildLayout(context: ClaudeCleanupContext, approved: readonly str
                 historyTargets: [],
                 keptHistory: 0,
                 unlisted: [],
+                sessionIds: new Set(),
                 parts: [],
-                mcpLogs: [],
+                wholeParts: [],
                 inUseSessions: new Map(),
             };
             rows.set(key, row);
@@ -548,7 +532,8 @@ async function buildLayout(context: ClaudeCleanupContext, approved: readonly str
     const isProject = (name: string) => slugs.has(keyOf(name)) || isEncodedProjectName(probe, name);
 
     // ~/.claude/projects 直下のプロジェクト名ごとに、memory とそれ以外のエントリを分けて一覧する
-    const slugDirs = (await probe.listNested(projectsDir, 1)).filter(entry => entry.type === 'dir');
+    const projectDirs = (await probe.listNested(projectsDir, 1)).filter(entry => entry.type === 'dir');
+    const slugDirs = projectDirs.filter(entry => sideProjectName(probe, entry.rel) === null);
     const listings = await probe.listEach(slugDirs.map(entry => entry.path));
     slugDirs.forEach((dir, i) => {
         const slug = slugFor(dir.rel);
@@ -563,8 +548,14 @@ async function buildLayout(context: ClaudeCleanupContext, approved: readonly str
     await readSessionPaths(probe, slugs.values(), book);
     await markEmptySlugs(probe, slugs.values());
 
-    // セッションとプロジェクト行の対応（セッション ID の wyhash → 行）
-    const sessionGroups = new Map<string, ClaudeProjectGroup>();
+    // セッションとプロジェクト行の対応（セッション ID の小文字 → 行、セッション ID の wyhash → 行）
+    const rowsBySession = new Map<string, ClaudeProjectGroup>();
+    const rowsByHash = new Map<string, ClaudeProjectGroup>();
+    const bindSession = (sessionId: string, row: ClaudeProjectGroup) => {
+        rowsBySession.set(sessionId, row);
+        rowsByHash.set(sessionHash(sessionId), row);
+        row.sessionIds.add(sessionId);
+    };
     // エントリを行に振り分ける。パスの分かるセッションはそのパスの行へ、パスを読めないセッションはパス不明の行へ、
     // セッションでないものは sharedRowOf の行へ入れる。パスの行がパス不明のセッションを消さないようにする。
     for (const slug of slugs.values()) {
@@ -591,7 +582,7 @@ async function buildLayout(context: ClaudeCleanupContext, approved: readonly str
             });
             if (sessionId) {
                 slug.sessionRows.set(sessionId, row);
-                sessionGroups.set(sessionHash(sessionId), row);
+                bindSession(sessionId, row);
             }
         }
     }
@@ -640,36 +631,131 @@ async function buildLayout(context: ClaudeCleanupContext, approved: readonly str
     const noteSession = (row: ClaudeProjectGroup, session: RunningSession) =>
         row.inUseSessions.set(session.id, toInUseSession(session));
 
-    // 一時ルート配下 <プロジェクト名>/<セッション ID>（セッションの作業フォルダ）
-    for (const root of roots) {
-        for (const top of await probe.listNested(root, 1)) {
-            if (top.type !== 'dir' || !isProject(top.rel)) continue;
-            const work = (await probe.list(top.path, name => SESSION_ID.test(name))).filter(e => e.type === 'dir');
-            const slug = slugFor(top.rel);
-            slug.tempDirs.push(top.path);
-            if (slug.rows.size === 0) sharedRowOf(slug);
-            for (const entry of work) {
-                const id = entry.name.toLowerCase();
-                const row = slug.sessionRows.get(id) ?? sharedRowOf(slug);
-                slug.sessionRows.set(id, row);
-                sessionGroups.set(sessionHash(entry.name), row);
-                const isApproved = approvedRows.has(row.key);
-                const session = isApproved ? undefined : sessions.get(id);
-                const locked = unknownRunning && !isApproved;
-                if (locked) noteLocked(row);
-                else if (session) noteSession(row, session);
-                row.parts.push({ ...toChild(entry), excluded: locked || session ? 'in-use' : undefined });
+    // セッションの付随物を行に入れる。実行中のセッションのもの（session）と、実行中のセッションが分からないときは使用中とする。
+    const addSessionPart = (row: ClaudeProjectGroup, session: RunningSession | undefined, part: ResolvedChild) => {
+        const isApproved = approvedRows.has(row.key);
+        const locked = unknownRunning && !isApproved;
+        const active = isApproved ? undefined : session;
+        if (locked) noteLocked(row);
+        else if (active) noteSession(row, active);
+        row.parts.push({ ...part, mayBeInUse: locked || active !== undefined });
+    };
+    // 付随物の入っていたディレクトリを、行を消したあとの片付けの対象にする
+    const cleanAfter = (slugsToClean: Iterable<SlugState>, dirs: readonly string[]) => {
+        for (const slug of slugsToClean) {
+            slug.partDirs.push(...dirs.filter(dir => !slug.partDirs.includes(dir)));
+        }
+    };
+    // 特定のセッションに結び付かない付随物。すべての行が決まってから振り分ける
+    const projectWide: { slug: SlugState; part: ResolvedChild }[] = [];
+    // プロジェクトのディレクトリ直下のエントリを、名前のセッション ID で行に振り分ける。dirs は片付けるディレクトリ。
+    const addProjectParts = (slug: SlugState, entries: readonly ProbeEntry[], dirs: readonly string[]) => {
+        cleanAfter([slug], dirs);
+        if (slug.rows.size === 0) sharedRowOf(slug);
+        for (const entry of entries) {
+            if (!SESSION_ID.test(entry.name)) {
+                projectWide.push({ slug, part: toChild(entry) });
+                continue;
             }
+            const id = entry.name.toLowerCase();
+            const row = slug.sessionRows.get(id) ?? rowsBySession.get(id) ?? sharedRowOf(slug);
+            if (!rowsBySession.has(id)) bindSession(id, row);
+            slug.sessionRows.set(id, row);
+            cleanAfter(row.slugs, dirs);
+            addSessionPart(row, sessions.get(id), toChild(entry));
+        }
+    };
+
+    // MCP ログのキャッシュ <プロジェクト名>/（mcp-logs-* など）。どのパスのものか分けられない
+    const mcpLogs = (await probe.list(await mcpCacheDir(probe, home), () => true)).filter(
+        entry => entry.type === 'dir' && isProject(entry.name)
+    );
+
+    // 一時ルート配下のセッションの作業フォルダ。プロジェクト名の分かるものはそのプロジェクトの行へ、分からないものは
+    // セッションの行へ入れ、どちらにも対応しないものを独立した候補にする。
+    const projectsByHash = new Map<string, string>();
+    const hashSources = [
+        ...[...slugs.values()].map(slug => slug.name),
+        ...mcpLogs.map(entry => entry.name),
+        ...[...recordIndex.records.map(record => record.key), ...recordIndex.repoPaths, ...registrations.cwds]
+            .filter(path => isAbsolutePathOn(os, path))
+            .flatMap(path => projectNameCandidates(os, path)),
+    ];
+    for (const name of hashSources) {
+        for (const hash of projectNameHashes(name)) {
+            if (!projectsByHash.has(hash)) projectsByHash.set(hash, name);
         }
     }
+    const workspaces: ResolvedChild[] = [];
+    for (const [i, root] of roots.entries()) {
+        const tops = (await probe.listNested(root, 1)).filter(
+            top =>
+                top.type === 'dir' &&
+                (isProject(top.rel) || PROJECT_HASH.test(top.rel) || top.rel === NUMBERED_WORK_DIR)
+        );
+        const contents = await probe.listEach(tops.map(top => top.path));
+        tops.forEach((top, n) => {
+            const entries = contents[n] ?? [];
+            const project = isProject(top.rel) ? top.rel : projectsByHash.get(top.rel);
+            if (project !== undefined) {
+                addProjectParts(slugFor(project), entries, [top.path]);
+                return;
+            }
+            const unmatched: ProbeEntry[] = [];
+            for (const entry of entries) {
+                const id = entry.name.toLowerCase();
+                const row = rowsBySession.get(id);
+                if (row) {
+                    cleanAfter(row.slugs, [top.path]);
+                    addSessionPart(row, sessions.get(id), toChild(entry));
+                } else {
+                    unmatched.push(entry);
+                }
+            }
+            if (top.rel !== NUMBERED_WORK_DIR && unmatched.length === entries.length) {
+                workspaces.push({
+                    name: i === 0 ? top.rel : top.path,
+                    path: top.path,
+                    type: 'dir',
+                    size: entries.reduce((sum, entry) => sum + entry.size, 0),
+                    fileCount: entries.reduce((sum, entry) => sum + entry.fileCount, 0),
+                });
+                return;
+            }
+            for (const entry of unmatched) {
+                workspaces.push(toChild(entry, i === 0 ? `${top.rel}/${entry.name}` : entry.path));
+            }
+        });
+    }
 
-    // MCP ログのキャッシュ <プロジェクト名>/（mcp-logs-* など）。どのパスのものか分けられないので、
-    // 同じ名前に複数の行があれば行に含めず、その名前の行をすべて消すときだけ消す。
-    for (const entry of await probe.list(await mcpCacheDir(probe, home), () => true)) {
-        if (entry.type !== 'dir' || !isProject(entry.name)) continue;
-        const slug = slugFor(entry.name);
-        if (slug.rows.size >= 2) slug.sharedLogs.push(toChild(entry));
-        else ([...slug.rows][0] ?? sharedRowOf(slug)).mcpLogs.push(toChild(entry));
+    // <プロジェクト名>.<ハッシュ>/connector-downloads/<セッション ID>。プロジェクト名の行に入れる。
+    const sideDirs = projectDirs.filter(entry => sideProjectName(probe, entry.rel) !== null);
+    if (sideDirs.length > 0) {
+        const sideListings = await probe.listEach(sideDirs.map(entry => entry.path));
+        const downloads = await probe.listEach(sideDirs.map(entry => probe.join(entry.path, CONNECTOR_DOWNLOADS_DIR)));
+        sideDirs.forEach((dir, i) => {
+            const slug = slugFor(sideProjectName(probe, dir.rel) as string);
+            const saved = downloads[i];
+            const others = (sideListings[i] ?? []).filter(
+                entry => saved === null || entry.name !== CONNECTOR_DOWNLOADS_DIR
+            );
+            addProjectParts(slug, saved ?? [], [probe.join(dir.path, CONNECTOR_DOWNLOADS_DIR), dir.path]);
+            others.forEach(entry => projectWide.push({ slug, part: toChild(entry) }));
+        });
+    }
+
+    // ~/.claude 配下のセッションごとの保存物
+    const artifacts = await listClaudeSessionArtifacts(probe, claudeDir, new Set(rowsBySession.keys()));
+    for (const [id, entries] of artifacts) {
+        const row = rowsBySession.get(id);
+        if (row) entries.forEach(entry => addSessionPart(row, sessions.get(id), toChild(entry)));
+    }
+
+    // 特定のセッションに結び付かないものは、同じ名前に複数の行があれば行に含めず、その名前の行をすべて消すときだけ消す。
+    for (const entry of mcpLogs) projectWide.push({ slug: slugFor(entry.name), part: toChild(entry) });
+    for (const { slug, part } of projectWide) {
+        if (slug.rows.size >= 2) slug.sharedParts.push(part);
+        else ([...slug.rows][0] ?? sharedRowOf(slug)).wholeParts.push(part);
     }
 
     // bash-edit-diff はセッション ID で行へ対応付け、対応しないものを独立した候補にする
@@ -681,30 +767,16 @@ async function buildLayout(context: ClaudeCleanupContext, approved: readonly str
             if (entry.type !== 'dir') continue;
             const lead = BASH_EDIT_DIFF_ENTRY.exec(entry.name)?.[1] ?? '';
             const hash = SESSION_ID.test(lead) ? sessionHash(lead) : lead;
-            const row = sessionGroups.get(hash);
+            const row = rowsByHash.get(hash);
             if (row) {
-                const isApproved = approvedRows.has(row.key);
-                const session = isApproved ? undefined : runningByHash.get(hash);
-                const locked = unknownRunning && !isApproved;
-                if (locked) noteLocked(row);
-                else if (session) noteSession(row, session);
-                row.parts.push({ ...toChild(entry), excluded: locked || session ? 'in-use' : undefined });
+                addSessionPart(row, runningByHash.get(hash), toChild(entry));
             } else {
-                const inUse = unknownRunning || runningByHash.has(hash);
-                bashEditDiff.push({
-                    ...toChild(entry, i === 0 ? entry.name : entry.path),
-                    excluded: inUse ? 'in-use' : undefined,
-                });
+                bashEditDiff.push(toChild(entry, i === 0 ? entry.name : entry.path));
             }
         }
-        // bundled-skills/<バージョン>。実行中として登録されたセッションのバージョンは使用中
+        // bundled-skills/<バージョン>
         for (const entry of await probe.list(probe.join(root, BUNDLED_SKILLS_DIR), () => true)) {
-            if (entry.type !== 'dir') continue;
-            const inUse = unknownRunning || registrations.versions.has(entry.name);
-            bundledSkills.push({
-                ...toChild(entry, i === 0 ? entry.name : entry.path),
-                excluded: inUse ? 'in-use' : undefined,
-            });
+            if (entry.type === 'dir') bundledSkills.push(toChild(entry, i === 0 ? entry.name : entry.path));
         }
     }
 
@@ -736,10 +808,10 @@ async function buildLayout(context: ClaudeCleanupContext, approved: readonly str
         const isApproved = approvedRows.has(row.key);
         const locked = unknownRunning && !isApproved;
         const active = isApproved ? [] : (runningByRow.get(row) ?? []);
-        for (const log of row.mcpLogs) {
+        for (const part of row.wholeParts) {
             if (locked) noteLocked(row);
             else active.forEach(session => noteSession(row, session));
-            row.parts.push({ ...log, excluded: locked || active.length > 0 ? 'in-use' : undefined });
+            row.parts.push({ ...part, mayBeInUse: locked || active.length > 0 });
         }
         if (row.records.length === 0 && row.unlisted.length === 0 && !holdsEmptySlug(row)) continue;
         if (locked || (row.unlisted.length > 0 && !isApproved)) {
@@ -755,11 +827,11 @@ async function buildLayout(context: ClaudeCleanupContext, approved: readonly str
             row.historyTargets = row.records;
         }
     }
-    // 分けられない MCP ログは、実行中のセッションがあれば、その名前のすべての行が承認されない限り使用中とする
+    // どのパスのものか分けられない付随物は、実行中のセッションがあれば、その名前のすべての行が承認されない限り使用中とする
     for (const slug of slugs.values()) {
         const allApproved = slug.rows.size > 0 && [...slug.rows].every(row => approvedRows.has(row.key));
         const inUse = !allApproved && (unknownRunning || activeSlugs.has(slug.key));
-        slug.sharedLogs = slug.sharedLogs.map(log => ({ ...log, excluded: inUse ? 'in-use' : undefined }));
+        slug.sharedParts = slug.sharedParts.map(part => ({ ...part, mayBeInUse: inUse }));
     }
 
     // プロジェクトメモリの行。配下にドットで始まらないエントリがあるものだけを出す
@@ -792,24 +864,23 @@ async function buildLayout(context: ClaudeCleanupContext, approved: readonly str
         };
     });
 
-    return { book, groups: [...rows.values()], memories, recordIndex, bundledSkills, bashEditDiff };
+    return { book, groups: [...rows.values()], memories, recordIndex, bundledSkills, bashEditDiff, workspaces };
 }
 
 /**
  * プロジェクト行を画面表示用の子要素にする。サイズ・件数は、削除すれば消える全体（行のエントリとすべての一時物）の合計とする。
- * 使用中の可能性があるもの（会話記録・一時物）がある行は、承認されない限り削除しない使用中の子要素とし、
- * その件数を inUseParts に、根拠のセッションを inUseSessions にする。
+ * 使用中の可能性があるもの（会話記録・一時物）がある行は、その件数を inUseParts に、根拠のセッションを
+ * inUseSessions にする（承認されない限り削除しない）。
  */
 function toProjectChild(group: ClaudeProjectGroup, book: ProjectPathBook): CleanupChild {
-    const kept = group.keptHistory + group.parts.filter(part => part.excluded).length;
+    const kept = group.keptHistory + group.parts.filter(part => part.mayBeInUse).length;
     const all = [...group.records, ...group.parts];
     return {
         name: group.name,
         ...(group.pathUnknown ? { pathUnknown: true } : { displayName: book.display(group.key) }),
         size: all.reduce((sum, item) => sum + item.size, 0),
         fileCount: all.reduce((sum, item) => sum + item.fileCount, 0),
-        ...(kept > 0 ? { inUse: true, inUseParts: kept } : {}),
-        ...(kept > 0 && group.inUseSessions.size > 0 ? { inUseSessions: [...group.inUseSessions.values()] } : {}),
+        ...(kept > 0 ? { inUseParts: kept, inUseSessions: [...group.inUseSessions.values()] } : {}),
         ...(group.records.length === 0 &&
         group.unlisted.length === 0 &&
         (group.parts.length > 0 || !holdsEmptySlug(group))
@@ -843,9 +914,10 @@ export async function resolveClaudeProjects(
  * 使用中の可能性がある行（実行中のセッションがある、または判定できない）は、approved に含まれる（利用者が削除を承認した）
  * ものだけを対象にし、承認されていないものには触れない。names='all' のときの承認されていないものは削除の対象ではないため
  * 報告せず、名前で選択されたものは選択後に使用中の可能性が生じたものとして skipped で報告する。
- * 対象の行は、一覧で得たエントリと一時物（作業フォルダ・bash-edit-diff・MCP ログ）を削除する。memory には空のディレクトリの
- * 削除だけをかけ、同じプロジェクト名のすべての行を消すときに限って行う。分けられない MCP ログも同じ条件で消す。
- * 最後にプロジェクト名のディレクトリと一時ルート配下の <プロジェクト名> ディレクトリを、空の場合だけ削除する。
+ * 対象の行は、一覧で得たエントリと付随物（作業フォルダ・bash-edit-diff・~/.claude 配下のセッションごとの保存物・
+ * MCP ログなど）を削除し、入力履歴からその行のセッションの行を取り除く。memory には空のディレクトリの削除だけをかけ、
+ * 同じプロジェクト名のすべての行を消すときに限って行う。どのパスのものか分けられない付随物も同じ条件で消す。
+ * 最後にプロジェクト名のディレクトリと、付随物が入っていたディレクトリを、空の場合だけ削除する。
  * 中身の無いプロジェクト名のディレクトリを消せなければ、その行の失敗として報告する。
  */
 export async function deleteClaudeProjects(
@@ -855,7 +927,7 @@ export async function deleteClaudeProjects(
     names: 'all' | string[],
     approved: readonly string[] = []
 ): Promise<{ skipped: string[]; failedPaths: string[] }> {
-    const { probe } = context;
+    const { probe, fs } = context;
     let layout: ClaudeTempLayout;
     try {
         layout = await loadLayout(context, approved);
@@ -878,7 +950,7 @@ export async function deleteClaudeProjects(
     const selected = new Set<ClaudeProjectGroup>();
     for (const group of layout.groups) {
         if (wanted && !wanted.has(group.key)) continue;
-        if (group.keptHistory === 0 && !group.parts.some(part => part.excluded)) selected.add(group);
+        if (group.keptHistory === 0 && !group.parts.some(part => part.mayBeInUse)) selected.add(group);
         else if (wanted) skipped.add(group.name);
     }
 
@@ -898,8 +970,8 @@ export async function deleteClaudeProjects(
     const isFinished = (slug: SlugState) => [...slug.rows].every(group => selected.has(group));
     for (const slug of touched) {
         if (!isFinished(slug)) continue;
-        for (const log of slug.sharedLogs) {
-            if (!log.excluded) targets.push({ owner: slug.name, target: { path: log.path, type: log.type } });
+        for (const part of slug.sharedParts) {
+            if (!part.mayBeInUse) targets.push({ owner: slug.name, target: { path: part.path, type: part.type } });
         }
     }
     const left = await probe.removeReporting(targets.map(item => item.target));
@@ -911,6 +983,19 @@ export async function deleteClaudeProjects(
         }
     });
 
+    // 入力履歴から、消した行のセッションの行を取り除く。残す行にも会話記録があるセッションのものは残す。
+    const keptSessions = new Set(
+        layout.groups.filter(group => !selected.has(group)).flatMap(group => [...group.sessionIds])
+    );
+    const removedSessions = [...selected].flatMap(group => [...group.sessionIds]).filter(id => !keptSessions.has(id));
+    try {
+        await removeClaudeHistoryLines(fs, new Set(removedSessions));
+    } catch (error) {
+        console.error(`Failed to remove prompts from the Claude history (${JSON.stringify(env)}):`, error);
+        skipped.add(HISTORY_FILE);
+        failedPaths.push(await claudeHistoryPath(fs));
+    }
+
     // 空になったディレクトリを片付ける（空でなければ残る）。memory は中身があれば残るので、削除の判定に関わらず失われない。
     const emptyDirs: RemoveTarget[] = [];
     // 中身の無いプロジェクト名のディレクトリ → 消すことを選ばれた行
@@ -921,7 +1006,7 @@ export async function deleteClaudeProjects(
         }
     }
     for (const slug of touched) {
-        for (const dir of slug.tempDirs) emptyDirs.push({ path: dir, type: 'empty-dir' });
+        for (const dir of slug.partDirs) emptyDirs.push({ path: dir, type: 'empty-dir' });
         if (slug.memory?.type === 'dir' && isFinished(slug)) {
             emptyDirs.push({ path: slug.memory.path, type: 'empty-dir' });
         }
@@ -1091,5 +1176,6 @@ export function claudeTempResolvers(
     return {
         [CLAUDE_TEMP_CLEANUP_KEYS.BUNDLED_SKILLS]: async () => (await loadLayout(context, approved)).bundledSkills,
         [CLAUDE_TEMP_CLEANUP_KEYS.BASH_EDIT_DIFF]: async () => (await loadLayout(context, approved)).bashEditDiff,
+        [CLAUDE_TEMP_CLEANUP_KEYS.WORKSPACES]: async () => (await loadLayout(context, approved)).workspaces,
     };
 }

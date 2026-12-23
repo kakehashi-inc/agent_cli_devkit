@@ -4,6 +4,8 @@ import { pathToFileURL } from 'url';
 import type { DatabaseSync, SQLInputValue } from 'node:sqlite';
 import { removeStaleDbCopies, withDbCopy } from '../cleanup/dbTempCopy';
 import {
+    COMPACT_BUSY_TIMEOUT_MS,
+    DATABASE_BUSY_MESSAGE,
     SqliteCommandError,
     type SqlReader,
     type SqlRow,
@@ -158,6 +160,25 @@ export class NativeSqliteStore implements SqliteStore {
                 }
             }
             throw error;
+        } finally {
+            closeQuietly(db, path);
+        }
+    }
+
+    async compact(path: string): Promise<void> {
+        const { DatabaseSync: Database } = await loadSqlite();
+        if (!(await isRegularFile(path))) throw new SqliteCommandError(`Not a regular file: ${path}`);
+        const db = new Database(path, { timeout: COMPACT_BUSY_TIMEOUT_MS });
+        // -wal の内容をすべて書き戻す。読み取り中の接続があると書き戻せない。
+        const checkpoint = () => {
+            if (db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()?.busy !== 0) {
+                throw new SqliteCommandError(DATABASE_BUSY_MESSAGE);
+            }
+        };
+        try {
+            checkpoint();
+            db.exec('VACUUM');
+            checkpoint();
         } finally {
             closeQuietly(db, path);
         }

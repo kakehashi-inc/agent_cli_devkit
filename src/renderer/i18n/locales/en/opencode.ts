@@ -377,7 +377,7 @@ export default {
     cleanup: {
         title: 'OpenCode Cleanup',
         description:
-            'Delete OpenCode cache, logs, tool output, shell output, snapshots, reference repositories, input history, and session history.',
+            'Delete OpenCode cache, logs, tool and shell output, snapshots, reference repositories, input history, screen state, plans, temporary files, sessions, and project records, and reclaim free space in databases.',
         wslSection: 'WSL: {{distro}}',
         noCandidates: 'No cleanup targets found',
         name: 'Item',
@@ -392,42 +392,76 @@ export default {
         deleteError: 'Cleanup failed',
         confirmWarning: {
             projects:
-                'Deletes the sessions of the path, data that depends on them, path records, and snapshots. Statistics also go down.',
+                'Deletes the sessions of the path, the artifacts, automations, and media they created, path records, and snapshots. Temporary workspaces that OpenCode prepared are deleted with their folders. Statistics also go down. Published artifacts stay where they were published.',
         },
         item: {
             cache: {
-                label: '~/.cache/opencode',
-                desc: 'Tools such as ripgrep, installed package plugins, the remote skill cache, and executable links kept for updates.',
+                label: 'Cache',
+                desc: 'Tools such as ripgrep, plugin packages, remote skills, and executables kept for updates. Fetched again when needed.',
             },
-            logs: { label: 'log', desc: 'OpenCode logs, CPU profiles, and heap snapshots.' },
+            logs: {
+                label: 'Logs',
+                desc: 'Activity logs, CPU profiles, and heap snapshots. Deleting them does not affect how OpenCode works.',
+            },
             'tool-output': {
-                label: 'tool-output',
-                desc: 'Full text of truncated tool results.',
+                label: 'Tool output',
+                desc: 'Full text of truncated tool results. Once deleted, past sessions can no longer open it.',
             },
             'shell-output': {
-                label: 'shell',
-                desc: 'Output of commands run by the shell tool.',
+                label: 'Shell output',
+                desc: 'Output of commands run by the shell tool. Once deleted, past sessions can no longer open it.',
             },
             snapshot: {
-                label: 'snapshot',
-                desc: 'File snapshots used to undo and rewind changes.',
+                label: 'Snapshots',
+                desc: 'Copies of files used to undo and rewind changes. Once deleted, earlier changes can no longer be reverted.',
             },
             repos: {
-                label: 'repos',
-                desc: 'Clones of Git repositories registered as references.',
+                label: 'Reference repositories',
+                desc: 'Copies of Git repositories registered as references. Fetched again when needed.',
             },
-            'prompt-history': { label: 'prompt-history.jsonl', desc: 'Prompt input history of the terminal UI.' },
+            'prompt-history': {
+                label: 'Input history',
+                desc: 'Prompts sent in the terminal UI. Once deleted, past input can no longer be recalled.',
+            },
+            'prompt-stash': {
+                label: 'Stashed input',
+                desc: 'Prompts set aside in the terminal UI for later use. Once deleted, they can no longer be recalled.',
+            },
             frecency: {
-                label: 'frecency.jsonl',
-                desc: 'Usage history the terminal UI uses to order file suggestions.',
+                label: 'File suggestion history',
+                desc: 'Records the terminal UI uses to order file suggestions. Once deleted, frequently used files no longer appear first.',
+            },
+            'tui-state': {
+                label: 'Screen state',
+                desc: 'Open tabs and highlights of the terminal UI. Once deleted, the previous tabs do not reopen at the next start.',
+            },
+            plans: {
+                label: 'Plans',
+                desc: 'Written by the Plan agent. Once deleted, past sessions can no longer read them.',
+            },
+            'temp-files': {
+                label: 'Temporary files',
+                desc: 'Files the agent created while working, generated images and videos, exports from the developer tools, and more. Once deleted, past sessions can no longer open the images and videos.',
             },
             sessions: {
-                label: 'sessions',
-                desc: 'OpenCode session history (conversations). Also deleted: subsessions.',
+                label: 'Sessions',
+                desc: 'Records of past sessions. Once deleted, they cannot be resumed. Subsessions, artifacts, automations, images and videos, and notification settings are deleted too.',
+            },
+            'legacy-sessions': {
+                label: 'OpenCode 1.x sessions',
+                desc: 'Sessions in the old format that remain after moving to OpenCode 2. Migrated sessions are not affected. Sessions that have not been migrated yet will not be available in OpenCode 2.',
+            },
+            'next-database': {
+                label: 'Earlier preview sessions',
+                desc: 'The database that OpenCode 2 imports sessions from. Imported sessions are not affected. Sessions that have not been imported yet are lost.',
             },
             projects: {
-                label: 'projects',
-                desc: 'Sessions per workspace path. Also deleted: data that depends on the sessions, path records, and snapshots.',
+                label: 'Projects',
+                desc: 'Sessions and records per workspace path. Once deleted, the sessions cannot be resumed. Artifacts, automations, saved approvals, snapshots, and more are deleted too.',
+            },
+            'database-free-space': {
+                label: 'Free space in databases',
+                desc: 'Unused space that stays in database files after deletion. The files are compacted to make them smaller. Databases in use cannot be compacted.',
             },
         },
     },

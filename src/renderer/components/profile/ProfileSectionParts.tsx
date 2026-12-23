@@ -57,7 +57,7 @@ export const ProfileSectionFrame: React.FC<{
 export const SectionLoading: React.FC = () => {
     const { t } = useTranslation();
     return (
-        <Typography color='text.secondary' sx={{ py: 1 }}>
+        <Typography color='textSecondary' sx={{ py: 1 }}>
             {t('common.loading')}
         </Typography>
     );

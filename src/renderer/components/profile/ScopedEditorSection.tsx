@@ -68,11 +68,11 @@ export const ScopedEditorSection: React.FC<ProfileSectionProps<ScopedEditorSecti
                     </Alert>
                 )}
                 {!data.present ? (
-                    <Typography variant='body2' color='text.secondary' sx={{ mb: 1 }}>
+                    <Typography variant='body2' color='textSecondary' sx={{ mb: 1 }}>
                         {t('common.profile.scoped.unset')}
                     </Typography>
                 ) : data.withheld ? (
-                    <Typography variant='body2' color='text.secondary' sx={{ mb: 1 }}>
+                    <Typography variant='body2' color='textSecondary' sx={{ mb: 1 }}>
                         {t('common.profile.scoped.withheld')}
                     </Typography>
                 ) : (

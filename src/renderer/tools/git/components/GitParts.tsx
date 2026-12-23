@@ -21,14 +21,27 @@ import {
     type ChipProps,
 } from '@mui/material';
 import { ContentCopy as CopyIcon, ExpandLess, ExpandMore } from '@mui/icons-material';
-import type { GitChangeEntry, GitDiscovery, GitIssue, GitSubmoduleMove } from '@shared/tools/git/types';
+import type {
+    GitChangeEntry,
+    GitCommitSummary,
+    GitDiscovery,
+    GitIssue,
+    GitSubmoduleMove,
+} from '@shared/tools/git/types';
 import { StackedDialogFocus } from '../../../components/settings/StackedDialogFocus';
 import { describeChange, describeMove, issueText } from '../gitDisplay';
 
+// 途中で折り返さない名前の長さ（文字数）
+const UNBROKEN_NAME_LENGTH = 16;
+// 理由の列の最小の幅。ほかの列が広いときに、文が 1 文字ずつ縦に並ぶのを防ぐ。
+export const ISSUE_MIN_WIDTH = 140;
 // 変更の一覧を最初に表示する件数
 const INITIAL_CHANGE_ROWS = 20;
 
 export type GitChipColor = NonNullable<ChipProps['color']>;
+
+/** 文字の色。Typography の color が受け付ける名前だけを使う（`text.secondary` のようなパスは無視される）。 */
+export type GitTextColor = 'textPrimary' | 'textSecondary' | 'textDisabled' | 'primary' | 'info' | 'warning' | 'error';
 
 /** 結果の状態を色付きのチップで示す（表の列で 1 文字ずつ折り返さないよう、文言は折り返さない）。 */
 export const GitStatusChip: React.FC<{ label: string; color: GitChipColor; title?: string }> = ({
@@ -42,40 +55,47 @@ export const GitStatusChip: React.FC<{ label: string; color: GitChipColor; title
 );
 
 /** 件数。0 は薄く、1 以上は color で強調する。null は何も出さない。 */
-export const CountValue: React.FC<{ value: number | null; color?: string }> = ({ value, color = 'warning.main' }) =>
+export const CountValue: React.FC<{ value: number | null; color?: GitTextColor }> = ({ value, color = 'warning' }) =>
     value === null ? null : (
         <Typography
             variant='body2'
-            color={value > 0 ? color : 'text.disabled'}
+            color={value > 0 ? color : 'textDisabled'}
             sx={{ fontWeight: value > 0 ? 600 : 400 }}
         >
             {value}
         </Typography>
     );
 
+/** ブランチなどの名前。短い名前は途中で切らず、長い名前は折り返して表の幅に収める。 */
+export const RefName: React.FC<{ name: string; color?: GitTextColor }> = ({ name, color = 'textPrimary' }) => (
+    <Typography
+        variant='body2'
+        color={color}
+        sx={{
+            fontFamily: 'monospace',
+            overflowWrap: 'anywhere',
+            minWidth: `${Math.min(name.length, UNBROKEN_NAME_LENGTH)}ch`,
+        }}
+    >
+        {name}
+    </Typography>
+);
+
 /** ブランチ名。どのブランチにもいない (detached HEAD) ときはそのことを注意の色で示す。 */
 export const BranchName: React.FC<{ branch: string | null }> = ({ branch }) => {
     const { t } = useTranslation();
-    return (
-        <Typography
-            variant='body2'
-            sx={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}
-            color={branch ? 'text.primary' : 'warning.main'}
-        >
-            {branch ?? t('gitTools.common.detachedBranch')}
-        </Typography>
-    );
+    return <RefName name={branch ?? t('gitTools.common.detachedBranch')} color={branch ? 'textPrimary' : 'warning'} />;
 };
 
 /** 問題・理由の一覧を小さな文字で並べる。 */
-export const GitIssueLines: React.FC<{ issues: GitIssue[]; color?: string }> = ({
+export const GitIssueLines: React.FC<{ issues: GitIssue[]; color?: GitTextColor }> = ({
     issues,
-    color = 'text.secondary',
+    color = 'textSecondary',
 }) => {
     const { t } = useTranslation();
     if (issues.length === 0) return null;
     return (
-        <Box>
+        <Box sx={{ minWidth: ISSUE_MIN_WIDTH }}>
             {issues.map((issue, index) => (
                 <Typography key={index} variant='body2' color={color} sx={{ overflowWrap: 'anywhere' }}>
                     {issueText(t, issue)}
@@ -134,6 +154,36 @@ export const RootHeading: React.FC<{ root: string }> = ({ root }) => (
     </Typography>
 );
 
+/** コミットの一覧（短縮ハッシュ・日時・件名）。truncated なら、続きがあることを添える。 */
+export const CommitLines: React.FC<{ title: string; commits: GitCommitSummary[]; truncated: boolean }> = ({
+    title,
+    commits,
+    truncated,
+}) => {
+    const { t } = useTranslation();
+    return (
+        <Box>
+            <Typography variant='body2' color='textSecondary' sx={{ mb: 0.5 }}>
+                {title}
+            </Typography>
+            {commits.map(commit => (
+                <Typography
+                    key={commit.hash}
+                    variant='body2'
+                    sx={{ fontFamily: 'monospace', overflowWrap: 'anywhere' }}
+                >
+                    {commit.hash} {commit.date} {commit.subject}
+                </Typography>
+            ))}
+            {truncated && (
+                <Typography variant='body2' color='textSecondary'>
+                    {t('gitTools.common.commitsTruncated', { count: commits.length })}
+                </Typography>
+            )}
+        </Box>
+    );
+};
+
 /** 変更されたファイルの一覧。最初は INITIAL_CHANGE_ROWS 件だけを表示する。 */
 export const ChangeList: React.FC<{ entries: GitChangeEntry[] }> = ({ entries }) => {
     const { t } = useTranslation();
@@ -148,7 +198,7 @@ export const ChangeList: React.FC<{ entries: GitChangeEntry[] }> = ({ entries })
                         <Tooltip title={t('gitTools.change.codeTooltip', { code: entry.xy })}>
                             <Typography
                                 variant='caption'
-                                color='text.secondary'
+                                color='textSecondary'
                                 sx={{ minWidth: 140, flexShrink: 0, whiteSpace: 'nowrap' }}
                             >
                                 {label}

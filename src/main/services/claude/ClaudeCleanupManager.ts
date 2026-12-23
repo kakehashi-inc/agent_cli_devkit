@@ -19,6 +19,7 @@ import {
     OtherCleanupReport,
     OtherCleanupSelection,
 } from '../../../shared/agents/claude/types';
+import { withLocations } from '../common/cleanup/candidateLocation';
 import { createCleanupProbe, type CleanupProbe } from '../common/cleanup/CleanupProbe';
 import {
     candidateTextKeys,
@@ -31,6 +32,7 @@ import { isSafePathSegment } from '../common/fs/archiveEntryPath';
 import { HomeFs } from '../common/wsl/HomeFs';
 import { WslDetector } from '../common/wsl/WslDetector';
 import { clearYamlList, countYamlListEntries, needsYamlListNormalize } from '../../utils/yamlPreserve';
+import { claudeNamedResolvers } from './claudeCleanupResolvers';
 import {
     claudeTempResolvers,
     deleteClaudeProjectMemories,
@@ -47,14 +49,15 @@ const VALID_KEYS = new Set(CLEANUP_CANDIDATES.map(c => c.key));
 const OTHER_VALID_KEYS = new Set(OTHER_CLEANUP_ITEMS.map(i => i.key));
 
 /**
- * Claude Code (CLI) のデータディレクトリ（~/.claude 配下）と、~/.claude 外の一時物のクリーンアップを行う。
- * - 対象は履歴／キャッシュ／一時／ログのみ（CLEANUP_CANDIDATES）。
+ * Claude Code (CLI) のデータディレクトリ（~/.claude 配下）と、~/.claude 外に残したもののクリーンアップを行う。
+ * - 対象は履歴・キャッシュ・一時物・ログと、以前の版の本体のみ（CLEANUP_CANDIDATES）。
  * - projects はワークスペースのパス単位の子要素に、同じパスの一時物（OS の一時フォルダのセッション作業フォルダ・
- *   bash-edit-diff、MCP ログのキャッシュ）を含めて扱う。自動メモリは含めない。会話履歴が無く一時物だけが残ったものも
- *   子要素にする。パスを特定できないものはプロジェクト名の「パス不明」の子要素にする。
+ *   bash-edit-diff、MCP ログのキャッシュ）と、~/.claude 配下のセッションごとの保存物（file-history・session-env・
+ *   tasks・debug・uploads・teams など）、入力履歴のセッションの行を含めて扱う。自動メモリは含めない。会話履歴が無く
+ *   一時物だけが残ったものも子要素にする。パスを特定できないものはプロジェクト名の「パス不明」の子要素にする。
  * - project-memory は自動メモリだけを、project-records は全体設定ファイルの projects のキーだけを消す。
  *   どちらも使用中の判定をしない。
- * - claudeTempResolvers に登録した候補（bundled-skills・プロジェクトに紐づかない bash-edit-diff）は、
+ * - claudeTempResolvers と claudeNamedResolvers に登録した候補（プロジェクトに紐づかない一時物、以前の版の本体など）は、
  *   リゾルバが使用中でないと判定した子要素だけを扱い、削除の直前に再判定する。
  * - projects の使用中の判定は、~/.claude/sessions に実行中として登録されたセッション（登録した環境は問わない）と、
  *   会話記録が直近に更新されたセッションで行い、プロセスは調べない。
@@ -142,7 +145,7 @@ export class ClaudeCleanupManager {
     async scan(env: ClaudeEnvironment): Promise<CleanupEnvReport> {
         const context = this.contextFor(env);
         const { fs, probe } = context;
-        const resolvers = claudeTempResolvers(context);
+        const resolvers = { ...claudeNamedResolvers, ...claudeTempResolvers(context) };
         const label = env.kind === 'wsl' ? (env.distro ?? 'WSL') : this.nativeLabel();
         const candidates: CleanupCandidate[] = [];
 
@@ -207,7 +210,7 @@ export class ClaudeCleanupManager {
             candidates.push(candidate);
         }
 
-        return { env, label, candidates };
+        return { env, label, candidates: withLocations(candidates, CLEANUP_CANDIDATES, env) };
     }
 
     /**
@@ -220,7 +223,7 @@ export class ClaudeCleanupManager {
         const approved = this.approvedChildren(selection.approvedChildren?.[CLAUDE_PROJECTS_CLEANUP_KEY]);
         // 候補の処理の順に関わらず、承認を反映した同じ構成を使う。
         await prepareClaudeLayout(context, approved);
-        const resolvers = claudeTempResolvers(context, approved);
+        const resolvers = { ...claudeNamedResolvers, ...claudeTempResolvers(context, approved) };
         // 削除しようとして完全には削除できなかった対象（OS のファイルロックなど）。例外は投げずにここへ集約して報告する。
         // 使用中の可能性があるため削除の対象にしなかったもの（承認されていないプロジェクトなど）は含めない。
         const skipped: string[] = [];
@@ -374,6 +377,7 @@ export class ClaudeCleanupManager {
                 }
                 items.push({
                     key: item.key,
+                    location: `~/${item.targetPath}`,
                     available: true,
                     metricKind: 'size',
                     metricValue: stats.size,
@@ -389,6 +393,7 @@ export class ClaudeCleanupManager {
                 }
                 items.push({
                     key: item.key,
+                    location: `~/${item.targetPath}`,
                     available: true,
                     metricKind: 'count',
                     metricValue: count,

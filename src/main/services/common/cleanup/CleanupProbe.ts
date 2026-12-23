@@ -1,4 +1,3 @@
-import { execFile } from 'child_process';
 import {
     closeSync,
     type Dirent,
@@ -66,19 +65,6 @@ export interface FileHeadTail {
     tail: Buffer;
 }
 
-/** ロックファイルの状態。判定できない場合は安全側に倒して 'held' とする。 */
-export type LockState = 'free' | 'held' | 'missing';
-
-/** readNested で読み取ったファイル。読み取れなかった場合 text は null。 */
-export interface NestedFile {
-    path: string;
-    text: string | null;
-}
-
-export interface NestedFiles {
-    files: NestedFile[];
-}
-
 /**
  * 削除の対象。type は削除のしかた。
  * - 'file': ファイルを削除する。
@@ -92,11 +78,9 @@ export interface RemoveTarget {
 }
 
 /**
- * クリーンアップの判定と削除のために、ホーム外（OS の一時フォルダなど）を含む絶対パスを環境ごとに扱う。
- * プロセスは調べず、ロックの保持・書き込みオープンの可否・ファイルの内容・日時だけを判定材料にする。
+ * クリーンアップの対象の特定と削除のために、ホーム外（OS の一時フォルダなど）を含む絶対パスを環境ごとに扱う。
  * 一覧・集計・削除のいずれも、シンボリックリンク・ジャンクションを辿らない。指定したディレクトリ自体がリンクなら
  * 配下を一覧せず、削除もしない。配下のリンクは種別 'other' として一覧し、ディレクトリごとの削除ではリンク自体だけを外す。
- * 判定に失敗した場合は「使用中」「ロック保持中」など削除しない側の結果を返す。
  */
 export interface CleanupProbe {
     // 環境の OS（WSL は linux）
@@ -136,14 +120,8 @@ export interface CleanupProbe {
      * ドットで始まらないものがあるかを返す。無いと断定できない（走査できない場所がある）場合は null。
      */
     hasUndottedEntries(dirs: string[]): Promise<(boolean | null)[]>;
-    /** root から depth 階層下の各ディレクトリについて、suffix のパスにある通常ファイルを読む（先頭 maxBytes まで）。 */
-    readNested(root: string, depth: number, suffix: string[], maxBytes: number): Promise<NestedFiles>;
     /** 各パスのリンクをすべてたどった実体のパス。パスが無い場合は null。 */
     realPaths(paths: string[]): Promise<(string | null)[]>;
-    /** ロックファイルが他から保持されているか。 */
-    lockStates(paths: string[]): Promise<LockState[]>;
-    /** ファイルを書き込みで開けない（実行中・他で使用中）か。存在しない場合は false。 */
-    filesInUse(paths: string[]): Promise<boolean[]>;
     /**
      * 対象を削除し、それぞれ削除できた（もともと無かった場合を含む）かを返す。
      * 対象自体がリンクの場合と、種別が変わっていた対象は削除しない。
@@ -179,40 +157,6 @@ async function mapBounded<T, R>(items: readonly T[], limit: number, work: (item:
     };
     await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
     return results;
-}
-
-// ============================================================
-// POSIX シェル（WSL distro 内 / native の macOS・Linux）で使う判定スクリプト
-// ============================================================
-
-/** POSIX シェル向けのシングルクォートエスケープ。 */
-function shellQuote(value: string): string {
-    return `'${value.replace(/'/g, `'\\''`)}'`;
-}
-
-// ロックファイルの状態を free / held / missing で出力するシェル関数。
-// flock があれば flock で判定する。無ければ lsof で判定し、標準出力と標準エラーがどちらも空のときだけ free とする
-// （lsof はエラーのときも「開いていない」と同じ終了コードを返す）。どちらも無ければ held とする。
-const LOCK_STATE_FN = [
-    'lock_state() {',
-    '    if [ -L "$1" ]; then echo held; return; fi',
-    '    if [ ! -e "$1" ]; then echo missing; return; fi',
-    '    if command -v flock >/dev/null 2>&1; then',
-    '        if flock -n "$1" true 2>/dev/null; then echo free; else echo held; fi',
-    '    elif command -v lsof >/dev/null 2>&1; then',
-    '        if [ -z "$(lsof -- "$1" 2>&1)" ]; then echo free; else echo held; fi',
-    '    else',
-    '        echo held',
-    '    fi',
-    '}',
-].join('\n');
-
-/** 出力行を LockState 配列へ変換する。行が足りない・不明な値は held とする。 */
-function parseLockStates(text: string, count: number): LockState[] {
-    const lines = text.split(/\r?\n/).map(line => line.trim());
-    return Array.from({ length: count }, (_, i) =>
-        lines[i] === 'free' ? 'free' : lines[i] === 'missing' ? 'missing' : 'held'
-    );
 }
 
 // ============================================================
@@ -420,116 +364,12 @@ class NativeCleanupProbe implements CleanupProbe {
         });
     }
 
-    async readNested(root: string, depth: number, suffix: string[], maxBytes: number): Promise<NestedFiles> {
-        if (!this.isRealDir(root)) {
-            return { files: [] };
-        }
-        let level = [root];
-        for (let i = 0; i < depth; i++) {
-            const next: string[] = [];
-            for (const dir of level) {
-                let names: string[];
-                try {
-                    names = readdirSync(dir);
-                } catch {
-                    continue;
-                }
-                for (const name of names) {
-                    const child = join(dir, name);
-                    if (this.isRealDir(child)) next.push(child);
-                }
-            }
-            level = next;
-        }
-        const files: NestedFile[] = [];
-        for (const dir of level) {
-            const parents = suffix.slice(0, -1);
-            let current = dir;
-            let reachable = true;
-            for (const segment of parents) {
-                current = join(current, segment);
-                if (!this.isRealDir(current)) {
-                    reachable = false;
-                    break;
-                }
-            }
-            if (!reachable) continue;
-            const path = join(current, suffix[suffix.length - 1]);
-            let st;
-            try {
-                st = lstatSync(path);
-            } catch {
-                continue;
-            }
-            if (!st.isFile()) continue;
-            const head = this.readRegularFile(path, maxBytes);
-            files.push({ path, text: head ? head.toString('utf8') : null });
-        }
-        return { files };
-    }
-
     async realPaths(paths: string[]): Promise<(string | null)[]> {
         return paths.map(path => {
             try {
                 return realpathSync.native(path);
             } catch {
                 return null;
-            }
-        });
-    }
-
-    async lockStates(paths: string[]): Promise<LockState[]> {
-        if (paths.length === 0) return [];
-        if (this.os !== 'win32') {
-            const script = [LOCK_STATE_FN, ...paths.map(path => `lock_state ${shellQuote(path)}`)].join('\n');
-            try {
-                return parseLockStates(await runPosixShell(script), paths.length);
-            } catch (error) {
-                console.error('Failed to check lock files:', error);
-                return paths.map(() => 'held');
-            }
-        }
-        // Windows: LockFileEx で排他ロックされた範囲は他のハンドルから読めない（EBUSY / EPERM）。
-        return paths.map(path => {
-            let st;
-            try {
-                st = lstatSync(path);
-            } catch {
-                return 'missing';
-            }
-            if (st.isSymbolicLink() || !st.isFile()) return 'held';
-            let fd: number | null = null;
-            try {
-                fd = openSync(path, 'r');
-                readSync(fd, Buffer.alloc(1), 0, 1, 0);
-                return 'free';
-            } catch {
-                return 'held';
-            } finally {
-                if (fd !== null) closeSync(fd);
-            }
-        });
-    }
-
-    async filesInUse(paths: string[]): Promise<boolean[]> {
-        return paths.map(path => {
-            let st;
-            try {
-                st = lstatSync(path);
-            } catch {
-                return false;
-            }
-            if (st.isSymbolicLink() || !st.isFile()) return true;
-            // 書き込みオープンは内容・日時を変えない。実行中の実行ファイルは Windows では EBUSY、
-            // Linux では ETXTBSY で失敗する。それ以外の失敗も削除しない側に倒す。
-            let fd: number | null = null;
-            try {
-                fd = openSync(path, 'r+');
-                return false;
-            } catch {
-                return true;
-            } finally {
-                if (fd !== null) closeSync(fd);
             }
         });
     }
@@ -622,22 +462,14 @@ class NativeCleanupProbe implements CleanupProbe {
     }
 }
 
-/** native の POSIX シェルでスクリプトを実行し、stdout を返す。 */
-function runPosixShell(script: string): Promise<string> {
-    return new Promise((resolve, reject) => {
-        execFile('/bin/sh', ['-c', script], { encoding: 'utf8' }, (error, stdout) => {
-            if (error) {
-                reject(error);
-                return;
-            }
-            resolve(stdout);
-        });
-    });
-}
+// ============================================================
+// WSL distro（すべて distro 内のコマンドで一覧・削除する）
+// ============================================================
 
-// ============================================================
-// WSL distro（すべて distro 内のコマンドで判定・削除する）
-// ============================================================
+/** POSIX シェル向けのシングルクォートエスケープ。 */
+function shellQuote(value: string): string {
+    return `'${value.replace(/'/g, `'\\''`)}'`;
+}
 
 /** WSL で内容を読むファイル 1 件。index は読むファイルの並びでの位置、size はファイルの大きさ（分からなければ null）。 */
 interface WslPendingRead {
@@ -736,28 +568,6 @@ function packWslReads(
     }
     if (current.length > 0) batches.push(current);
     return batches;
-}
-
-/**
- * バイト列のパスを bash の引数として書く。UTF-8 として読めるものは shellQuote と同じ形にし、それ以外は各バイトを
- * $'\xHH' で書く（スクリプトは UTF-8 のテキストで渡すので、UTF-8 でないバイトはそのまま書けない）。
- */
-function bashQuoteBytes(raw: Buffer): string {
-    const text = raw.toString('utf8');
-    if (Buffer.from(text, 'utf8').equals(raw)) return shellQuote(text);
-    return `$'${Array.from(raw, byte => `\\x${byte.toString(16).padStart(2, '0')}`).join('')}'`;
-}
-
-/** NUL 区切りの出力をバイト列のまま区切る。最後の NUL の後に何も無ければ、空の要素は加えない。 */
-function splitNul(raw: Buffer): Buffer[] {
-    const fields: Buffer[] = [];
-    let start = 0;
-    for (let at = raw.indexOf(0); at !== -1; at = raw.indexOf(0, start)) {
-        fields.push(raw.subarray(start, at));
-        start = at + 1;
-    }
-    if (start < raw.length) fields.push(raw.subarray(start));
-    return fields;
 }
 
 class WslCleanupProbe implements CleanupProbe {
@@ -975,34 +785,31 @@ class WslCleanupProbe implements CleanupProbe {
 
     /** すべてのファイルを 1 回のスクリプトで読み始める（readParts）。 */
     async readHeads(paths: string[], bytes: number): Promise<(Buffer | null)[]> {
-        const files = paths.map(path => Buffer.from(path, 'utf8'));
-        const reads = await this.readParts(files, bytes, false, Infinity);
+        const reads = await this.readParts(paths, bytes, false, Infinity);
         return reads.map(parts => parts?.[0] ?? null);
     }
 
     /** WSL_READ_BATCH_SIZE 件ずつのまとまりで読み始める（readParts）。 */
     async readHeadTails(paths: string[], bytes: number): Promise<(FileHeadTail | null)[]> {
-        const files = paths.map(path => Buffer.from(path, 'utf8'));
-        const reads = await this.readParts(files, bytes, true, WSL_READ_BATCH_SIZE);
+        const reads = await this.readParts(paths, bytes, true, WSL_READ_BATCH_SIZE);
         return reads.map(parts => (parts ? { head: parts[0], tail: parts[1] } : null));
     }
 
     /**
-     * 各ファイル（パスはバイト列）の先頭（tails なら末尾も）の bytes バイトを読み、読めたものは内容（先頭、tails なら
-     * 先頭と末尾）、読めないものは null を入力の順に返す。pending を渡すと、そのファイルだけを読む。
+     * 各ファイルの先頭（tails なら末尾も）の bytes バイトを読み、読めたものは内容（先頭、tails なら先頭と末尾）、
+     * 読めないものは null を入力の順に返す。
      * ファイルを入力の順のまま packWslReads でまとまりに分け、まとまりごとのスクリプトを WSL_READ_CONCURRENCY 個まで
      * 同時に実行する。スクリプトが出力を抑えるために読まなかったファイルは、出力された大きさで分け直して読む。
      * スクリプトが失敗したまとまりのファイルは null にする。
      */
     private async readParts(
-        paths: Buffer[],
+        paths: string[],
         bytes: number,
         tails: boolean,
-        maxCount: number,
-        pending: WslPendingRead[] = paths.map((_, index) => ({ index, size: null }))
+        maxCount: number
     ): Promise<(Buffer[] | null)[]> {
         const results: (Buffer[] | null)[] = paths.map(() => null);
-        let rest = pending;
+        let rest: WslPendingRead[] = paths.map((_, index) => ({ index, size: null }));
         while (rest.length > 0) {
             const deferred: WslPendingRead[] = [];
             const batches = packWslReads(rest, bytes, tails, maxCount);
@@ -1027,12 +834,9 @@ class WslCleanupProbe implements CleanupProbe {
      * 出力の合計が WSL_READ_OUTPUT_BUDGET を超えうるまとまりだけ、ファイルの大きさを調べて出力を抑える。
      * スクリプトが失敗した場合はすべて 'none'。
      */
-    private async readBatch(paths: Buffer[], bytes: number, tails: boolean): Promise<WslReadRecord[]> {
+    private async readBatch(paths: string[], bytes: number, tails: boolean): Promise<WslReadRecord[]> {
         const checked = paths.length * wslReadOutputBytes(bytes, tails) > WSL_READ_OUTPUT_BUDGET;
-        const script = [
-            wslReadFunction(bytes, tails, checked),
-            ...paths.map(path => `adk_read ${bashQuoteBytes(path)}`),
-        ];
+        const script = [wslReadFunction(bytes, tails, checked), ...paths.map(path => `adk_read ${shellQuote(path)}`)];
         let records: string[];
         try {
             records = (await this.run(script.join('\n'))).toString('latin1').split('\0');
@@ -1067,54 +871,6 @@ class WslCleanupProbe implements CleanupProbe {
         return dirs.map((_, i) => (lines[i] === 'Y' ? true : lines[i] === 'N' ? false : null));
     }
 
-    /**
-     * 一致するファイルを 1 回のスクリプトで一覧しながら adk_read（wslReadFunction）で読む。出力を抑えるために読まなかった
-     * ファイルは、一覧で得たパスのバイト列のまま readParts で読む。
-     */
-    async readNested(root: string, depth: number, suffix: string[], maxBytes: number): Promise<NestedFiles> {
-        const level = depth + suffix.length;
-        let raw: Buffer;
-        try {
-            // Y の後に、一致したファイルごとにパスと adk_read の結果を NUL 区切りで並べる。root が実ディレクトリでなければ N。
-            raw = await this.run(
-                [
-                    `r=${shellQuote(root)}`,
-                    wslReadFunction(maxBytes, false, true),
-                    `if [ -d "$r" ] && [ ! -L "$r" ]; then`,
-                    `printf 'Y\\0'`,
-                    `find -P "$r" -mindepth ${level} -maxdepth ${level} -type f -path ${shellQuote(`*/${suffix.join('/')}`)} -print0 2>/dev/null |`,
-                    `while IFS= read -r -d '' f; do printf '%s\\0' "$f"; adk_read "$f"; done`,
-                    `else printf 'N\\0'; fi`,
-                ].join('\n')
-            );
-        } catch (error) {
-            console.error(`Failed to read ${root} (${this.distro}):`, error);
-            // コマンドを実行できなかった場合は、読み取れたファイルが無いものとして返す（対象が無い場合と区別しない）。
-            return { files: [] };
-        }
-        const fields = splitNul(raw);
-        if (fields[0]?.toString('latin1') !== 'Y') {
-            return { files: [] };
-        }
-        const paths: Buffer[] = [];
-        const records: WslReadRecord[] = [];
-        for (let i = 1; i + 1 < fields.length; i += 2) {
-            paths.push(fields[i]);
-            records.push(parseWslReadRecord(fields[i + 1].toString('latin1'), false));
-        }
-        const deferred = records.flatMap((record, index) =>
-            record.kind === 'deferred' ? [{ index, size: record.size }] : []
-        );
-        const later = deferred.length > 0 ? await this.readParts(paths, maxBytes, false, Infinity, deferred) : [];
-        return {
-            files: paths.map((path, i): NestedFile => {
-                const record = records[i];
-                const head = record.kind === 'read' ? record.parts[0] : (later[i]?.[0] ?? null);
-                return { path: path.toString('utf8'), text: head ? head.toString('utf8') : null };
-            }),
-        };
-    }
-
     async realPaths(paths: string[]): Promise<(string | null)[]> {
         if (paths.length === 0) return [];
         let lines: string[];
@@ -1140,41 +896,6 @@ class WslCleanupProbe implements CleanupProbe {
             const line = lines[i] ?? '';
             return line.startsWith('Y') ? Buffer.from(line.slice(1), 'base64').toString('utf8') : null;
         });
-    }
-
-    async lockStates(paths: string[]): Promise<LockState[]> {
-        if (paths.length === 0) return [];
-        try {
-            const out = await this.run(
-                [LOCK_STATE_FN, ...paths.map(path => `lock_state ${shellQuote(path)}`)].join('\n')
-            );
-            return parseLockStates(out.toString('utf8'), paths.length);
-        } catch (error) {
-            console.error(`Failed to check lock files (${this.distro}):`, error);
-            return paths.map(() => 'held');
-        }
-    }
-
-    async filesInUse(paths: string[]): Promise<boolean[]> {
-        if (paths.length === 0) return [];
-        // 追記モードで開いて閉じるだけ（内容・日時は変わらない）。実行中の実行ファイルは ETXTBSY で失敗する。
-        const script = paths
-            .map(path => {
-                const p = shellQuote(path);
-                return (
-                    `if [ ! -e ${p} ] && [ ! -L ${p} ]; then echo 0; ` +
-                    `elif [ -f ${p} ] && [ ! -L ${p} ] && ( : >> ${p} ) 2>/dev/null; then echo 0; ` +
-                    `else echo 1; fi`
-                );
-            })
-            .join('\n');
-        try {
-            const lines = (await this.run(script)).toString('utf8').split(/\r?\n/);
-            return paths.map((_, i) => lines[i]?.trim() !== '0');
-        } catch (error) {
-            console.error(`Failed to check files in use (${this.distro}):`, error);
-            return paths.map(() => true);
-        }
     }
 
     async remove(targets: RemoveTarget[]): Promise<boolean[]> {

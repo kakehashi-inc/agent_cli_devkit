@@ -33,17 +33,17 @@ export const McpServerNotes: React.FC<{ server: MCPServerInfo }> = ({ server }) 
     return (
         <>
             {server.readOnly && (
-                <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+                <Typography variant='caption' color='textSecondary' sx={{ display: 'block' }}>
                     {t('common.mcpReadOnlyBadge')}
                 </Typography>
             )}
             {definedIn.length > 0 && (
-                <Typography variant='caption' color='text.secondary' sx={{ display: 'block' }}>
+                <Typography variant='caption' color='textSecondary' sx={{ display: 'block' }}>
                     {t('common.mcpDefinedIn', { files: definedIn.join(', ') })}
                 </Typography>
             )}
             {definedIn.length > 1 && (
-                <Typography variant='caption' color='warning.main' sx={{ display: 'block' }}>
+                <Typography variant='caption' color='warning' sx={{ display: 'block' }}>
                     {t(server.enabled ? 'common.mcpDefinedInMultiple' : 'common.mcpDisabledFromMultiple')}
                 </Typography>
             )}

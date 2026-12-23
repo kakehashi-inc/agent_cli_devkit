@@ -66,6 +66,11 @@ export interface SqliteStore {
         plan: (reader: SqlReader) => Promise<SqliteWritePlan<T>>,
         options: SqliteWriteOptions
     ): Promise<T>;
+    /**
+     * データベースを詰め直し、空き領域の分だけファイルを小さくする。行の内容は変えない。
+     * ほかの接続が使っていて詰め直せないか、ファイルを小さくできなければ例外を投げる。
+     */
+    compact(path: string): Promise<void>;
     /** 読み取りの途中で終了したプロセスが残した一日より古いコピーを消す。例外を投げない。 */
     removeStaleCopies(): Promise<void>;
 }
@@ -77,6 +82,12 @@ export class SqliteCommandError extends Error {
         this.name = 'SqliteCommandError';
     }
 }
+
+// 詰め直しで、ほかの接続のロックの解放を待つ時間。
+export const COMPACT_BUSY_TIMEOUT_MS = 5_000;
+
+// 詰め直しで、-wal の内容をデータベースのファイルへ書き戻せなかったときのエラーの文。
+export const DATABASE_BUSY_MESSAGE = 'The database is in use';
 
 // 1 つの文の IN に並べる値の数。
 const SQL_IN_BATCH_SIZE = 500;

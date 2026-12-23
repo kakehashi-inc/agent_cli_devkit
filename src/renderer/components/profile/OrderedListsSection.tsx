@@ -211,7 +211,7 @@ export const OrderedListsSection: React.FC<ProfileSectionProps<OrderedListsSecti
                     </Box>
                 )}
                 {(current?.unsupported || uneditableItem) && (
-                    <Typography variant='caption' color='warning.main'>
+                    <Typography variant='caption' color='warning'>
                         {t('common.profile.list.unsupported')}
                     </Typography>
                 )}

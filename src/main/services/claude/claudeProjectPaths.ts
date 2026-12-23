@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { posix, win32 } from 'path';
 
 /** パスの規則を決める環境の OS（WSL は linux）。 */
@@ -61,6 +62,16 @@ export function projectNameCandidates(os: PathOs, path: string): string[] {
     if (os !== 'win32') return [encodeProjectName(display)];
     const lowerDrive = display.replace(/^[A-Z]:/, drive => drive.toLowerCase());
     return [...new Set([encodeProjectName(display), encodeProjectName(lowerDrive)])];
+}
+
+/**
+ * プロジェクト名から、OS の一時フォルダでプロジェクトのディレクトリ名に使われるハッシュ（SHA-256 の先頭 16 桁）を求める。
+ * 小文字にそろえた名前と元の名前の両方を返す。
+ */
+export function projectNameHashes(name: string): string[] {
+    return [...new Set([name.toLowerCase(), name])].map(value =>
+        createHash('sha256').update(value).digest('hex').slice(0, 16)
+    );
 }
 
 /** パスの祖先を近い順に返す（パス自身は含まない）。 */

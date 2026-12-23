@@ -294,7 +294,7 @@ export const AddPluginDialog: React.FC<Props> = ({ api, env, capabilities, marke
                                 </Typography>
                             </Alert>
                         ) : filtered.length === 0 ? (
-                            <Typography variant='body2' color='text.secondary' sx={{ p: 2 }}>
+                            <Typography variant='body2' color='textSecondary' sx={{ p: 2 }}>
                                 {t('pluginManager.catalogEmpty')}
                             </Typography>
                         ) : (
@@ -337,7 +337,7 @@ export const AddPluginDialog: React.FC<Props> = ({ api, env, capabilities, marke
                                             {entry.description && (
                                                 <Typography
                                                     variant='body2'
-                                                    color='text.secondary'
+                                                    color='textSecondary'
                                                     sx={{ mt: 0.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
                                                 >
                                                     {entry.description}
@@ -362,7 +362,7 @@ export const AddPluginDialog: React.FC<Props> = ({ api, env, capabilities, marke
                                 ))}
                                 {filtered.length > visibleCount && (
                                     <ListItem sx={{ justifyContent: 'center', gap: 2 }}>
-                                        <Typography variant='caption' color='text.secondary'>
+                                        <Typography variant='caption' color='textSecondary'>
                                             {t('pluginManager.shownCount', {
                                                 shown: visibleCount,
                                                 total: filtered.length,
@@ -386,7 +386,7 @@ export const AddPluginDialog: React.FC<Props> = ({ api, env, capabilities, marke
                 {mode === 'source' && (
                     <>
                         {capabilities.sourceHelpKey && (
-                            <Typography variant='body2' color='text.secondary' sx={{ mb: 2 }}>
+                            <Typography variant='body2' color='textSecondary' sx={{ mb: 2 }}>
                                 {t(capabilities.sourceHelpKey)}
                             </Typography>
                         )}
@@ -428,7 +428,7 @@ export const AddPluginDialog: React.FC<Props> = ({ api, env, capabilities, marke
                 {busy && (
                     <>
                         <LinearProgress sx={{ mt: 2 }} />
-                        <Typography variant='caption' color='text.secondary'>
+                        <Typography variant='caption' color='textSecondary'>
                             {t('pluginManager.working')}
                         </Typography>
                     </>

@@ -101,7 +101,7 @@ const PullSection: React.FC<GitSectionProps> = ({ environment, registeredRoots }
             key: 'unpulled',
             header: t('gitTools.pull.colUnpulled'),
             align: 'right',
-            render: plan => <CountValue value={planCount(plan, plan.unpulled)} color='primary.main' />,
+            render: plan => <CountValue value={planCount(plan, plan.unpulled)} color='primary' />,
         },
         {
             key: 'submodules',
@@ -114,16 +114,14 @@ const PullSection: React.FC<GitSectionProps> = ({ environment, registeredRoots }
             render: plan => (
                 <CountValue
                     value={plan.hasSubmodules ? planCount(plan, plan.submoduleMoves.length) : null}
-                    color='info.main'
+                    color='info'
                 />
             ),
         },
         {
             key: 'reason',
             header: t('gitTools.col.reason'),
-            render: plan => (
-                <GitIssueLines issues={plan.issues} color={plan.kind === 'error' ? 'error.main' : 'warning.main'} />
-            ),
+            render: plan => <GitIssueLines issues={plan.issues} color={plan.kind === 'error' ? 'error' : 'warning'} />,
         },
     ];
     const outcomeColumns: GitTableColumn<GitPullOutcome>[] = [
@@ -138,7 +136,7 @@ const PullSection: React.FC<GitSectionProps> = ({ environment, registeredRoots }
             key: 'commits',
             header: t('gitTools.pull.colPulled'),
             align: 'right',
-            render: item => <CountValue value={item.status === 'updated' ? item.commits : null} color='primary.main' />,
+            render: item => <CountValue value={item.status === 'updated' ? item.commits : null} color='primary' />,
         },
         {
             key: 'submodules',
@@ -147,7 +145,7 @@ const PullSection: React.FC<GitSectionProps> = ({ environment, registeredRoots }
             render: item => (
                 <CountValue
                     value={item.status === 'updated' && item.hasSubmodules ? item.submodules : null}
-                    color='primary.main'
+                    color='primary'
                 />
             ),
         },
@@ -155,7 +153,7 @@ const PullSection: React.FC<GitSectionProps> = ({ environment, registeredRoots }
             key: 'reason',
             header: t('gitTools.col.reason'),
             render: item => (
-                <GitIssueLines issues={item.issues} color={item.status === 'error' ? 'error.main' : 'warning.main'} />
+                <GitIssueLines issues={item.issues} color={item.status === 'error' ? 'error' : 'warning'} />
             ),
         },
     ];
@@ -172,7 +170,7 @@ const PullSection: React.FC<GitSectionProps> = ({ environment, registeredRoots }
                     {outcome && (
                         <Box sx={{ mb: 2 }}>
                             {outcome.cancelled && (
-                                <Typography variant='body2' color='warning.main'>
+                                <Typography variant='body2' color='warning'>
                                     {t('gitTools.common.stoppedNotice')}
                                 </Typography>
                             )}
@@ -209,7 +207,7 @@ const PullSection: React.FC<GitSectionProps> = ({ environment, registeredRoots }
                                 />
                             )}
                             {result.items.length > 0 && shown.length === 0 && (
-                                <Typography variant='body2' color='text.secondary' sx={{ mt: 2 }}>
+                                <Typography variant='body2' color='textSecondary' sx={{ mt: 2 }}>
                                     {t('gitTools.pull.noneFound')}
                                 </Typography>
                             )}

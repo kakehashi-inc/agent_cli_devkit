@@ -26,12 +26,13 @@ export interface DirectoryRow {
     timeCreated: number;
 }
 
-/** kv のアーティファクトの行。key は kv のキー、id はフォルダー名になる ID。 */
-export interface ArtifactRow {
-    key: string;
+/** 成果物か自動実行の 1 件。作ったセッションを消してもデータベースに残る。 */
+export interface OwnedRow {
     id: string;
-    directory: string;
     projectId: string;
+    // 作ったセッションの ID。記録が無ければ null
+    sessionId: string | null;
+    directory: string;
 }
 
 export interface ProjectDbRows {
@@ -39,7 +40,8 @@ export interface ProjectDbRows {
     sessions: SessionRow[];
     worktrees: DirectoryRow[];
     projectDirectories: DirectoryRow[];
-    artifacts: ArtifactRow[];
+    artifacts: OwnedRow[];
+    automations: OwnedRow[];
     // project_id ごとの保存済み承認の件数
     approvalCounts: Map<string, number>;
 }
@@ -62,7 +64,8 @@ export interface PathRemovalPlan {
     sessionIds: string[];
     worktrees: DirectoryRow[];
     projectDirectories: DirectoryRow[];
-    artifacts: ArtifactRow[];
+    artifacts: OwnedRow[];
+    automations: OwnedRow[];
     projects: ProjectAction[];
 }
 
@@ -76,7 +79,8 @@ interface PathEntry {
     sessionIds: string[];
     worktrees: DirectoryRow[];
     projectDirectories: DirectoryRow[];
-    artifacts: ArtifactRow[];
+    artifacts: OwnedRow[];
+    automations: OwnedRow[];
     projectIds: Set<string>;
 }
 
@@ -158,7 +162,8 @@ function longestContaining(known: ReadonlyMap<string, string> | undefined, direc
 /**
  * データベースの行をパスごとに分類する。行の単位は project.worktree（global を除く）、worktree.directory、
  * project_directory.directory、セッションのルートの和集合で、比較キーが同じものは 1 行になる。
- * directory が空のセッションと、どの既知のパスにも入らないアーティファクトはどの行にも入らない。
+ * 成果物と自動実行は、同じプロジェクトのパスのうち directory を含む最も長いものに入れ、無ければ directory を行にする。
+ * directory が空のセッションと成果物と自動実行はどの行にも入らない。
  */
 export function indexProjectPaths(rows: ProjectDbRows, os: PathOs): ProjectPathIndex {
     const entries = new Map<string, PathEntry>();
@@ -174,6 +179,7 @@ export function indexProjectPaths(rows: ProjectDbRows, os: PathOs): ProjectPathI
                 worktrees: [],
                 projectDirectories: [],
                 artifacts: [],
+                automations: [],
                 projectIds: new Set(),
             };
             entries.set(key, entry);
@@ -203,16 +209,12 @@ export function indexProjectPaths(rows: ProjectDbRows, os: PathOs): ProjectPathI
     }
 
     const sessionRoots = new Map<string, ResolvedRoot>();
-    const children = new Map<string, string[]>();
     const assignRoot = (session: SessionRow, spelled: string) => {
         entryFor(spelled, session.projectId).sessionIds.push(session.id);
         sessionRoots.set(session.id, { key: pathKey(spelled, os), spelled });
     };
     const withoutRelative: SessionRow[] = [];
     for (const session of rows.sessions) {
-        if (session.parentId !== null) {
-            children.set(session.parentId, [...(children.get(session.parentId) ?? []), session.id]);
-        }
         if (session.directory === '') continue;
         if (session.path === null) withoutRelative.push(session);
         else assignRoot(session, rootFromRelative(spellPath(session.directory, os), session.path, os));
@@ -224,23 +226,42 @@ export function indexProjectPaths(rows: ProjectDbRows, os: PathOs): ProjectPathI
     });
     withoutRelative.forEach((session, index) => assignRoot(session, legacyRoots[index]));
 
-    for (const artifact of rows.artifacts) {
-        const directoryKey = pathKey(spellPath(artifact.directory, os), os);
-        const spelled = longestContaining(known.get(artifact.projectId), directoryKey);
-        if (spelled !== undefined) entries.get(pathKey(spelled, os))?.artifacts.push(artifact);
+    // 行の順に左右されないよう、短い directory から割り当てる。
+    const owned = [
+        ...rows.artifacts.map(row => ({ row, listOf: (entry: PathEntry) => entry.artifacts })),
+        ...rows.automations.map(row => ({ row, listOf: (entry: PathEntry) => entry.automations })),
+    ]
+        .map(({ row, listOf }) => ({ row, listOf, directory: spellPath(row.directory, os) }))
+        .filter(({ directory }) => directory !== '')
+        .sort((a, b) => a.directory.length - b.directory.length);
+    for (const { row, listOf, directory } of owned) {
+        const spelled = longestContaining(known.get(row.projectId), pathKey(directory, os)) ?? directory;
+        listOf(entryFor(spelled, row.projectId)).push(row);
     }
-    return { os, rows, entries, sessionRoots, children };
+    return { os, rows, entries, sessionRoots, children: childrenByParent(rows.sessions) };
+}
+
+/** 親のセッション ID から子の ID への対応を作る。 */
+export function childrenByParent(sessions: Iterable<{ id: string; parentId: string | null }>): Map<string, string[]> {
+    const children = new Map<string, string[]>();
+    for (const { id, parentId } of sessions) {
+        if (parentId === null) continue;
+        const siblings = children.get(parentId);
+        if (siblings) siblings.push(id);
+        else children.set(parentId, [id]);
+    }
+    return children;
 }
 
 /** roots とその子孫のセッション ID を返す。 */
-function withDescendants(index: ProjectPathIndex, roots: readonly string[]): string[] {
+export function withDescendants(children: ReadonlyMap<string, readonly string[]>, roots: readonly string[]): string[] {
     const seen = new Set<string>();
     const stack = [...roots];
     while (stack.length > 0) {
         const id = stack.pop() as string;
         if (seen.has(id)) continue;
         seen.add(id);
-        stack.push(...(index.children.get(id) ?? []));
+        stack.push(...(children.get(id) ?? []));
     }
     return [...seen];
 }
@@ -309,18 +330,30 @@ function actionFor(
 export function planPathRemoval(index: ProjectPathIndex, key: string): PathRemovalPlan | null {
     const entry = index.entries.get(key);
     if (!entry) return null;
-    const sessionIds = withDescendants(index, entry.sessionIds);
+    const sessionIds = withDescendants(index.children, entry.sessionIds);
     const deleted = new Set(sessionIds);
     const projects: ProjectAction[] = [];
     for (const id of entry.projectIds) {
         const project = index.rows.projects.find(row => row.id === id);
         projects.push(project ? actionFor(index, project, key, deleted) : { id, kind: 'keep' });
     }
+    const removedProjects = new Set(projects.filter(action => action.kind === 'remove').map(action => action.id));
+    // このパスに入れたもののほかに、消すセッションが作ったものと、行ごと消すプロジェクトのものを含める。
+    const ownedBy = (rows: readonly OwnedRow[], assigned: readonly OwnedRow[]) =>
+        rows.filter(
+            row =>
+                assigned.includes(row) ||
+                removedProjects.has(row.projectId) ||
+                (row.sessionId !== null && deleted.has(row.sessionId))
+        );
+    const artifacts = ownedBy(index.rows.artifacts, entry.artifacts);
+    const automations = ownedBy(index.rows.automations, entry.automations);
     const removable =
         sessionIds.length > 0 ||
         entry.worktrees.length > 0 ||
         entry.projectDirectories.length > 0 ||
-        entry.artifacts.length > 0 ||
+        artifacts.length > 0 ||
+        automations.length > 0 ||
         projects.some(action => action.kind !== 'keep');
     if (!removable) return null;
     return {
@@ -329,7 +362,8 @@ export function planPathRemoval(index: ProjectPathIndex, key: string): PathRemov
         sessionIds,
         worktrees: entry.worktrees,
         projectDirectories: entry.projectDirectories,
-        artifacts: entry.artifacts,
+        artifacts,
+        automations,
         projects,
     };
 }
@@ -364,4 +398,12 @@ export function snapshotHashInputs(
         if (real !== null) inputs.add(real);
     }
     return [...inputs];
+}
+
+// 一時的な作業場所（scratch）のプロジェクトの ID。scratch- に続く部分がフォルダー名になる。
+const SCRATCH_PROJECT_ID = /^scratch-([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i;
+
+/** 一時的な作業場所のプロジェクトなら、そのフォルダー名を返す。それ以外は null。 */
+export function scratchFolderOf(projectId: string): string | null {
+    return SCRATCH_PROJECT_ID.exec(projectId)?.[1] ?? null;
 }

@@ -4,11 +4,12 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { GitRepoRef } from '../../../../../shared/tools/git/types';
+import type { GitPushItem, GitPushProject, GitRepoRef } from '../../../../../shared/tools/git/types';
 import { NativeGitExecutor } from '../exec/NativeGitExecutor';
 import { applyBranchDeletions, scanBranches } from './branchCleanup';
 import { applyCommit, scanCommit } from './commit';
 import { applyPull, scanPull } from './pull';
+import { applyPush, scanPush } from './push';
 import { applyReset, scanReset } from './reset';
 
 const TEST_TIMEOUT_MS = 60_000;
@@ -353,6 +354,162 @@ describe('commit', () => {
             );
             expect(outcome.status).toBe('skipped');
             expect(outcome.issues.map(issue => issue.code)).toEqual(['no-message']);
+        },
+        TEST_TIMEOUT_MS
+    );
+});
+
+/** 確認の結果のうち、push できる対象をすべて選んだときの実行の入力。 */
+function pushItems(project: GitPushProject): GitPushItem[] {
+    return project.targets.flatMap(({ kind, path: target, branch, tip, destination }) =>
+        kind === 'push' && branch && destination ? [{ path: target, branch, tip, destination }] : []
+    );
+}
+
+describe('push', () => {
+    it(
+        'pushes unpushed commits and then reports nothing to push',
+        async () => {
+            const { remote, work } = createRemoteWithClones('push');
+            expect((await scanPush(exec, ref(work))).targets[0].kind).toBe('pushed');
+            commitFile(work, 'a.txt', 'a\n');
+            commitFile(work, 'b.txt', 'b\n');
+
+            const project = await scanPush(exec, ref(work));
+            expect(project.targets).toHaveLength(1);
+            expect(project.targets[0]).toMatchObject({
+                kind: 'push',
+                branch: 'main',
+                unpushed: 2,
+                destination: { remote: 'origin', branch: 'main', isNew: false },
+            });
+            expect(project.targets[0].commits.map(commit => commit.subject)).toEqual(['update b.txt', 'update a.txt']);
+
+            const [outcome] = await applyPush(exec, ref(work), pushItems(project));
+            expect(outcome).toMatchObject({ status: 'pushed', commits: 2, issues: [] });
+            expect(git(remote, 'rev-parse', 'main')).toBe(git(work, 'rev-parse', 'HEAD'));
+            expect((await scanPush(exec, ref(work))).targets[0].kind).toBe('pushed');
+        },
+        TEST_TIMEOUT_MS
+    );
+
+    it(
+        'creates a new remote branch and sets it as the upstream',
+        async () => {
+            const { remote, work } = createRemoteWithClones('push-new');
+            git(work, 'checkout', '-q', '-b', 'feature/x');
+            // コミットの無い新しいブランチは、未 push のコミットが無いものとして扱う
+            expect((await scanPush(exec, ref(work))).targets[0].kind).toBe('pushed');
+            commitFile(work, 'a.txt', 'a\n');
+
+            const project = await scanPush(exec, ref(work));
+            expect(project.targets[0]).toMatchObject({
+                kind: 'push',
+                unpushed: 1,
+                destination: { remote: 'origin', branch: 'feature/x', isNew: true },
+            });
+            const [outcome] = await applyPush(exec, ref(work), pushItems(project));
+            expect(outcome.status).toBe('pushed');
+            expect(git(remote, 'rev-parse', 'feature/x')).toBe(git(work, 'rev-parse', 'HEAD'));
+            expect(git(work, 'rev-parse', '--abbrev-ref', '@{u}')).toBe('origin/feature/x');
+        },
+        TEST_TIMEOUT_MS
+    );
+
+    it(
+        'leaves out repositories without a remote or commits',
+        async () => {
+            const local = path.join(base, 'push-local');
+            git(base, 'init', '-q', '-b', 'main', local);
+            configure(local);
+            commitFile(local, 'a.txt', 'a\n');
+            const [noRemote] = (await scanPush(exec, ref(local))).targets;
+            expect(noRemote.kind).toBe('excluded');
+            expect(noRemote.issues).toEqual([{ code: 'no-remotes' }]);
+
+            const empty = path.join(base, 'push-empty');
+            git(base, 'init', '-q', '-b', 'main', empty);
+            git(empty, 'remote', 'add', 'origin', local);
+            const [noCommits] = (await scanPush(exec, ref(empty))).targets;
+            expect(noCommits.kind).toBe('excluded');
+            expect(noCommits.issues).toEqual([{ code: 'no-commits' }]);
+        },
+        TEST_TIMEOUT_MS
+    );
+
+    it(
+        'skips a branch behind its remote, a detached HEAD, and an upstream with another name',
+        async () => {
+            const { work, other } = createRemoteWithClones('push-skip');
+            commitFile(other, 'a.txt', 'a\n');
+            git(other, 'push', '-q');
+            commitFile(work, 'b.txt', 'b\n');
+            const [behind] = (await scanPush(exec, ref(work))).targets;
+            expect(behind).toMatchObject({ kind: 'skipped', unpushed: 1 });
+            expect(behind.issues).toEqual([{ code: 'push-behind', params: { count: 1 } }]);
+
+            git(work, 'checkout', '-q', '-b', 'topic', '--track', 'origin/main');
+            commitFile(work, 'c.txt', 'c\n');
+            const [renamed] = (await scanPush(exec, ref(work))).targets;
+            expect(renamed.kind).toBe('skipped');
+            expect(renamed.issues[0].code).toBe('push-destination-differs');
+            git(work, 'config', 'push.default', 'upstream');
+            const [upstream] = (await scanPush(exec, ref(work))).targets;
+            expect(upstream).toMatchObject({ kind: 'push', destination: { remote: 'origin', branch: 'main' } });
+
+            git(work, 'checkout', '-q', '--detach');
+            const [detached] = (await scanPush(exec, ref(work))).targets;
+            expect(detached).toMatchObject({ kind: 'skipped', unpushed: 1, issues: [{ code: 'detached' }] });
+        },
+        TEST_TIMEOUT_MS
+    );
+
+    it(
+        'does not push when the branch moved after the check, and reports a rejected push',
+        async () => {
+            const { work, other } = createRemoteWithClones('push-moved');
+            commitFile(work, 'a.txt', 'a\n');
+            const scanned = await scanPush(exec, ref(work));
+            commitFile(work, 'b.txt', 'b\n');
+            const [moved] = await applyPush(exec, ref(work), pushItems(scanned));
+            expect(moved).toMatchObject({ status: 'skipped', issues: [{ code: 'changed-since-scan' }] });
+
+            const again = await scanPush(exec, ref(work));
+            commitFile(other, 'c.txt', 'c\n');
+            git(other, 'push', '-q');
+            const [rejected] = await applyPush(exec, ref(work), pushItems(again));
+            expect(rejected.status).toBe('error');
+            expect(rejected.issues[0].code).toBe('push-failed');
+            expect(rejected.issues[0].detail).toContain('[rejected]');
+        },
+        TEST_TIMEOUT_MS
+    );
+
+    it(
+        'pushes a submodule before its parent, and stops the parent when the submodule is left out',
+        async () => {
+            const { remote: subRemote } = createRemoteWithClones('push-sub');
+            const { remote: parentRemote, work: parent } = createRemoteWithClones('push-parent');
+            git(parent, 'submodule', 'add', '-q', subRemote, 'libs/sub');
+            const sub = path.join(parent, 'libs', 'sub');
+            configure(sub);
+            commitFile(sub, 'change.txt', 'inside submodule\n');
+            git(parent, 'add', '-A');
+            git(parent, 'commit', '-q', '-m', 'add submodule');
+
+            const project = await scanPush(exec, ref(parent));
+            expect(project.targets.map(target => [target.subPath !== null, target.kind])).toEqual([
+                [true, 'push'],
+                [false, 'push'],
+            ]);
+            const items = pushItems(project);
+            const [stopped] = await applyPush(exec, ref(parent), items.slice(1));
+            expect(stopped).toMatchObject({ status: 'error', issues: [{ code: 'push-submodule-unpushed' }] });
+
+            const outcomes = await applyPush(exec, ref(parent), items);
+            expect(outcomes.map(outcome => outcome.status)).toEqual(['pushed', 'pushed']);
+            expect(git(subRemote, 'rev-parse', 'main')).toBe(git(sub, 'rev-parse', 'HEAD'));
+            expect(git(parentRemote, 'rev-parse', 'main')).toBe(git(parent, 'rev-parse', 'HEAD'));
         },
         TEST_TIMEOUT_MS
     );

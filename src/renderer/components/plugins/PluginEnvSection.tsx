@@ -191,7 +191,7 @@ export const PluginEnvSection: React.FC<Props> = ({ api, env, onNotify, onBusyCh
     if (loading) {
         return (
             <Paper variant='outlined' sx={{ p: 2, mb: 2 }}>
-                <Typography color='text.secondary'>{t('common.loading')}</Typography>
+                <Typography color='textSecondary'>{t('common.loading')}</Typography>
             </Paper>
         );
     }
@@ -241,7 +241,7 @@ export const PluginEnvSection: React.FC<Props> = ({ api, env, onNotify, onBusyCh
 
             <Box sx={{ p: 2 }}>
                 {report.cliVersion && (
-                    <Typography variant='caption' color='text.secondary' sx={{ display: 'block', mb: 1 }}>
+                    <Typography variant='caption' color='textSecondary' sx={{ display: 'block', mb: 1 }}>
                         {t('pluginManager.cliVersion', { version: report.cliVersion })}
                     </Typography>
                 )}
@@ -296,7 +296,7 @@ export const PluginEnvSection: React.FC<Props> = ({ api, env, onNotify, onBusyCh
 
                 {tab === 'plugins' &&
                     (report.plugins.length === 0 ? (
-                        <Typography color='text.secondary' sx={{ py: 1 }}>
+                        <Typography color='textSecondary' sx={{ py: 1 }}>
                             {t('pluginManager.noPlugins')}
                         </Typography>
                     ) : (
@@ -333,7 +333,7 @@ export const PluginEnvSection: React.FC<Props> = ({ api, env, onNotify, onBusyCh
                                                     {note && (
                                                         <Typography
                                                             variant='caption'
-                                                            color='text.secondary'
+                                                            color='textSecondary'
                                                             sx={{
                                                                 display: 'block',
                                                                 fontWeight: 400,
@@ -346,7 +346,7 @@ export const PluginEnvSection: React.FC<Props> = ({ api, env, onNotify, onBusyCh
                                                     {p.definedIn && p.definedIn.length > 0 && (
                                                         <Typography
                                                             variant='caption'
-                                                            color='text.secondary'
+                                                            color='textSecondary'
                                                             sx={{
                                                                 display: 'block',
                                                                 fontWeight: 400,
@@ -412,7 +412,7 @@ export const PluginEnvSection: React.FC<Props> = ({ api, env, onNotify, onBusyCh
                 {report.capabilities.marketplaceManagement &&
                     tab === 'marketplaces' &&
                     (report.marketplaces.length === 0 ? (
-                        <Typography color='text.secondary' sx={{ py: 1 }}>
+                        <Typography color='textSecondary' sx={{ py: 1 }}>
                             {t('pluginManager.noMarketplaces')}
                         </Typography>
                     ) : (

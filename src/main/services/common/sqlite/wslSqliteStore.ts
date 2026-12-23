@@ -1,6 +1,7 @@
 import { posix } from 'path';
 import type { WslDetector } from '../wsl/WslDetector';
 import {
+    buildCompactScript,
     buildProbeScript,
     buildReadScript,
     buildRegularFilesScript,
@@ -12,6 +13,7 @@ import {
     type SqliteCliProbe,
 } from './wslSqliteScripts';
 import {
+    COMPACT_BUSY_TIMEOUT_MS,
     SqliteCommandError,
     type SqlReader,
     type SqlRow,
@@ -140,6 +142,12 @@ export class WslSqliteStore implements SqliteStore {
         const outcome = parseTransactionOutput(await this.detector.runMarkedScriptInDistro(this.distro, script));
         if (!outcome.ok) throw new SqliteCommandError(outcome.error);
         return result;
+    }
+
+    async compact(path: string): Promise<void> {
+        const script = buildCompactScript(await this.binary(), path, COMPACT_BUSY_TIMEOUT_MS);
+        const outcome = parseTransactionOutput(await this.detector.runMarkedScriptInDistro(this.distro, script));
+        if (!outcome.ok) throw new SqliteCommandError(outcome.error);
     }
 
     async removeStaleCopies(): Promise<void> {

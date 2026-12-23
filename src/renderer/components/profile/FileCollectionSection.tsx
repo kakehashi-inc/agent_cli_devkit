@@ -108,7 +108,7 @@ const EntryMarks: React.FC<{ entry: FileCollectionEntry; section: FileCollection
     return (
         <Box sx={{ mt: 0.5 }}>
             {showFileName && (
-                <Typography component='div' variant='caption' color='text.secondary' sx={{ fontFamily: 'monospace' }}>
+                <Typography component='div' variant='caption' color='textSecondary' sx={{ fontFamily: 'monospace' }}>
                     {entry.name}
                 </Typography>
             )}
@@ -413,11 +413,11 @@ export const FileCollectionSection: React.FC<ProfileSectionProps<FileCollectionS
                 )}
                 <AssetSearchField value={searchQuery} onChange={setSearchQuery} />
                 {entries.length === 0 ? (
-                    <Typography color='text.secondary' sx={{ py: 1 }}>
+                    <Typography color='textSecondary' sx={{ py: 1 }}>
                         {t('common.profile.collection.noEntries')}
                     </Typography>
                 ) : filtered.length === 0 ? (
-                    <Typography color='text.secondary' sx={{ py: 1 }}>
+                    <Typography color='textSecondary' sx={{ py: 1 }}>
                         {t('common.noSearchResults')}
                     </Typography>
                 ) : (

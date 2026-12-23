@@ -12,7 +12,6 @@ import {
     DialogContentText,
     DialogTitle,
     Divider,
-    IconButton,
     Paper,
     Snackbar,
     Table,
@@ -23,12 +22,7 @@ import {
     TableRow,
     Typography,
 } from '@mui/material';
-import {
-    DeleteSweep as DeleteIcon,
-    KeyboardArrowDown as ExpandIcon,
-    KeyboardArrowRight as CollapseIcon,
-    Refresh as RefreshIcon,
-} from '@mui/icons-material';
+import { DeleteSweep as DeleteIcon, Refresh as RefreshIcon } from '@mui/icons-material';
 import type {
     AgentEnvironment,
     CleanupCandidate,
@@ -40,7 +34,6 @@ import { envId, formatBytes, formatCount } from '../../utils/format';
 import { WRAPPING_CHIP_SX } from '../../utils/wrappingChip';
 import {
     ApprovalList,
-    CleanupCandidateNotice,
     CleanupChildName,
     CleanupConfirmWarnings,
     FailedPathsDialog,
@@ -49,10 +42,9 @@ import {
     cleanupOutcomeNotice,
     collectConfirmWarnings,
     collectPendingApprovals,
-    isSelectableChild,
     needsApproval,
 } from './CleanupDeleteDialogs';
-import { CleanupChildRegion, CleanupChildTable, CleanupColumns } from './CleanupTableParts';
+import { CleanupCandidateRow, CleanupChildRegion, CleanupChildTable, CleanupColumns } from './CleanupTableParts';
 import type { CleanupApi, Notify } from './types';
 import { useAgentEnvironments } from './useAgentEnvironments';
 
@@ -62,11 +54,11 @@ interface Props {
 }
 
 /**
- * 展開可能な候補の全体を選んだときに数える件数（選択できる子要素の数。使用中の可能性があるものを含む）。
+ * 展開可能な候補の全体を選んだときに数える件数（子要素の数。使用中の可能性があるものを含む）。
  * 数えられる子要素が無い場合（子要素の一覧に含まれない中身だけの場合など）は 1 件とする。
  */
 export function cleanupWholeCount(candidate: CleanupCandidate): number {
-    return Math.max(1, (candidate.children ?? []).filter(isSelectableChild).length);
+    return Math.max(1, (candidate.children ?? []).length);
 }
 
 /**
@@ -84,8 +76,7 @@ export function isVisibleCandidate(candidate: CleanupCandidate): boolean {
 
 /**
  * 展開可能なクリーンアップ候補の子要素 1 行（チェックボックス・名前・ファイル数・サイズ）。
- * 使用中の可能性がある子要素（削除の確認で問い合わせるもの）は選択でき、名前の横にその旨を表示する。
- * それ以外の使用中の子要素は選択できず、名前の横に使用中である旨を表示する。
+ * 使用中の可能性がある子要素（削除の確認で問い合わせるもの）は、名前の横にその旨を表示する。
  */
 export const CleanupChildRow: React.FC<{
     child: CleanupChild;
@@ -94,29 +85,21 @@ export const CleanupChildRow: React.FC<{
     onToggle: () => void;
 }> = ({ child, checked, disabled, onToggle }) => {
     const { t } = useTranslation();
-    const selectable = isSelectableChild(child);
     return (
         <TableRow>
             <TableCell padding='checkbox' sx={{ border: 0 }}>
-                <Checkbox
-                    size='small'
-                    checked={checked && selectable}
-                    disabled={disabled || !selectable}
-                    onChange={onToggle}
-                />
+                <Checkbox size='small' checked={checked} disabled={disabled} onChange={onToggle} />
             </TableCell>
             <TableCell sx={{ border: 0 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
-                    <CleanupChildName child={child} selectable={selectable} />
-                    {child.inUse === true && (
+                    <CleanupChildName child={child} />
+                    {needsApproval(child) && (
                         <Chip
                             sx={WRAPPING_CHIP_SX}
                             size='small'
                             variant='outlined'
                             color='warning'
-                            label={t(
-                                needsApproval(child) ? 'common.cleanupChildMayBeInUse' : 'common.cleanupChildInUse'
-                            )}
+                            label={t('common.cleanupChildMayBeInUse')}
                         />
                     )}
                 </Box>
@@ -189,6 +172,8 @@ const CleanupSection: React.FC<{
     }, [api, reloadNonce]);
 
     const candidates = (report?.candidates ?? []).filter(isVisibleCandidate);
+    const labelOf = (candidate: CleanupCandidate) => t(`${agentId}.cleanup.item.${candidate.key}.label`);
+    const descriptionOf = (candidate: CleanupCandidate) => t(`${agentId}.cleanup.item.${candidate.key}.desc`);
 
     const toggleDir = (key: string) => {
         setDirs(current => {
@@ -251,7 +236,6 @@ const CleanupSection: React.FC<{
     const pending = useMemo(() => collectPendingApprovals(candidates, dirs, children), [candidates, children, dirs]);
     // 選択したものの注意文。候補全体の選択でも子要素の個別選択でも表示する。
     const warningKeys = useMemo(() => collectConfirmWarnings(candidates, dirs, children), [candidates, children, dirs]);
-    // 使用中のものについての注意は、ファイルやフォルダーを消すものを選んだときだけ表示する。
 
     const openConfirm = () => {
         setApproved(new Set());
@@ -269,7 +253,6 @@ const CleanupSection: React.FC<{
 
     const remove = async () => {
         setConfirmOpen(false);
-        const labelOf = (candidate: CleanupCandidate) => t(`${agentId}.cleanup.item.${candidate.key}.label`);
         const successText = t(`${agentId}.cleanup.deleteSuccess`);
         const effective = applyApprovals(selection, pending, approved);
         if (effective.dirs.length === 0 && Object.keys(effective.childSelections).length === 0) {
@@ -309,7 +292,7 @@ const CleanupSection: React.FC<{
         const childList = candidate.children ?? [];
         if (childList.length === 0)
             return (
-                <Typography variant='body2' color='text.secondary'>
+                <Typography variant='body2' color='textSecondary'>
                     {t(`${agentId}.cleanup.noCandidates`)}
                 </Typography>
             );
@@ -335,78 +318,30 @@ const CleanupSection: React.FC<{
         const isExpanded = expandedKeys[candidate.key] ?? false;
         return (
             <React.Fragment key={candidate.key}>
-                <TableRow sx={{ '&:hover': { bgcolor: 'action.hover' } }}>
-                    <TableCell padding='checkbox'>
-                        <Checkbox
-                            checked={allChecked}
-                            indeterminate={indeterminate}
-                            disabled={candidate.blocked}
-                            onChange={() => toggleDir(candidate.key)}
-                        />
-                    </TableCell>
-                    <TableCell>
-                        <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                            <IconButton size='small' onClick={() => toggleExpanded(candidate.key)}>
-                                {isExpanded ? <ExpandIcon /> : <CollapseIcon />}
-                            </IconButton>
-                            <Typography variant='body2' sx={{ fontWeight: 'medium' }}>
-                                {t(`${agentId}.cleanup.item.${candidate.key}.label`)}
-                            </Typography>
-                        </Box>
-                    </TableCell>
-                    <TableCell>
-                        <Typography variant='body2' color='text.secondary'>
-                            {t(`${agentId}.cleanup.item.${candidate.key}.desc`)}
-                        </Typography>
-                        <CleanupCandidateNotice candidate={candidate} />
-                    </TableCell>
-                    <TableCell align='right'>
-                        <Typography variant='body2' sx={{ fontFamily: 'monospace' }}>
-                            {formatCount(candidate.fileCount)}
-                        </Typography>
-                    </TableCell>
-                    <TableCell align='right'>
-                        <Typography variant='body2' sx={{ fontFamily: 'monospace' }}>
-                            {candidate.sizeUnknown ? '-' : formatBytes(candidate.size)}
-                        </Typography>
-                    </TableCell>
-                </TableRow>
+                <CleanupCandidateRow
+                    candidate={candidate}
+                    label={labelOf(candidate)}
+                    description={descriptionOf(candidate)}
+                    checked={allChecked}
+                    indeterminate={indeterminate}
+                    onToggle={() => toggleDir(candidate.key)}
+                    expanded={isExpanded}
+                    onToggleExpanded={() => toggleExpanded(candidate.key)}
+                />
                 <CleanupChildRegion open={isExpanded}>{renderChildList(candidate, allChecked)}</CleanupChildRegion>
             </React.Fragment>
         );
     };
 
     const renderDirRow = (candidate: CleanupCandidate) => (
-        <TableRow key={candidate.key} sx={{ '&:hover': { bgcolor: 'action.hover' } }}>
-            <TableCell padding='checkbox'>
-                <Checkbox
-                    checked={dirs.has(candidate.key)}
-                    disabled={candidate.blocked}
-                    onChange={() => toggleDir(candidate.key)}
-                />
-            </TableCell>
-            <TableCell>
-                <Typography variant='body2' sx={{ fontWeight: 'medium' }}>
-                    {t(`${agentId}.cleanup.item.${candidate.key}.label`)}
-                </Typography>
-            </TableCell>
-            <TableCell>
-                <Typography variant='body2' color='text.secondary'>
-                    {t(`${agentId}.cleanup.item.${candidate.key}.desc`)}
-                </Typography>
-                <CleanupCandidateNotice candidate={candidate} />
-            </TableCell>
-            <TableCell align='right'>
-                <Typography variant='body2' sx={{ fontFamily: 'monospace' }}>
-                    {formatCount(candidate.fileCount)}
-                </Typography>
-            </TableCell>
-            <TableCell align='right'>
-                <Typography variant='body2' sx={{ fontFamily: 'monospace' }}>
-                    {candidate.sizeUnknown ? '-' : formatBytes(candidate.size)}
-                </Typography>
-            </TableCell>
-        </TableRow>
+        <CleanupCandidateRow
+            key={candidate.key}
+            candidate={candidate}
+            label={labelOf(candidate)}
+            description={descriptionOf(candidate)}
+            checked={dirs.has(candidate.key)}
+            onToggle={() => toggleDir(candidate.key)}
+        />
     );
 
     if (loading)
@@ -524,7 +459,7 @@ export const CleanupManagerView: React.FC<Props> = ({ agentId, api }) => {
                     <Typography variant='h4' component='h1' sx={{ mb: 1 }}>
                         {t(`${agentId}.cleanup.title`)}
                     </Typography>
-                    <Typography variant='body2' color='text.secondary'>
+                    <Typography variant='body2' color='textSecondary'>
                         {t(`${agentId}.cleanup.description`)}
                     </Typography>
                 </Box>

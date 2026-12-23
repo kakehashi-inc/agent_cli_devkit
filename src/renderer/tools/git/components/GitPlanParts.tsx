@@ -27,12 +27,19 @@ export interface GitTableColumn<T> {
     width?: number | string;
 }
 
+// 列の左右の余白。ウィンドウの幅が狭いときは詰めて、表を画面の幅に収める。
+const CELL_PX = { xs: 1, lg: 2 };
+
 /** 列の見出しの行。 */
 function HeaderCells<T>({ columns }: { columns: GitTableColumn<T>[] }) {
     return (
         <>
             {columns.map(column => (
-                <TableCell key={column.key} align={column.align} sx={{ width: column.width, whiteSpace: 'nowrap' }}>
+                <TableCell
+                    key={column.key}
+                    align={column.align}
+                    sx={{ width: column.width, whiteSpace: 'nowrap', px: CELL_PX }}
+                >
                     {column.header}
                 </TableCell>
             ))}
@@ -45,7 +52,7 @@ function BodyCells<T>({ columns, item }: { columns: GitTableColumn<T>[]; item: T
     return (
         <>
             {columns.map(column => (
-                <TableCell key={column.key} align={column.align} sx={{ verticalAlign: 'top' }}>
+                <TableCell key={column.key} align={column.align} sx={{ verticalAlign: 'top', px: CELL_PX }}>
                     {column.render(item)}
                 </TableCell>
             ))}
@@ -89,7 +96,7 @@ function PlanRow<T>({
                 <TableCell padding='checkbox' sx={{ verticalAlign: 'top' }}>
                     {selectable && <Checkbox size='small' checked={checked} disabled={disabled} onChange={onToggle} />}
                 </TableCell>
-                <TableCell sx={{ verticalAlign: 'top' }}>
+                <TableCell sx={{ verticalAlign: 'top', px: CELL_PX }}>
                     {!repeated && <RepoName relative={repo.relative} path={repo.path} />}
                 </TableCell>
                 <BodyCells columns={columns} item={item} />
@@ -100,7 +107,7 @@ function PlanRow<T>({
             {below && (
                 <TableRow sx={details ? { '& > td': { borderBottom: 'none' } } : undefined}>
                     <TableCell padding='checkbox' />
-                    <TableCell colSpan={span - 1} sx={{ pt: 0 }}>
+                    <TableCell colSpan={span - 1} sx={{ pt: 0, px: CELL_PX }}>
                         {below}
                     </TableCell>
                 </TableRow>
@@ -159,9 +166,9 @@ export function RepoPlanTable<T>({
                         <TableHead>
                             <TableRow>
                                 <TableCell padding='checkbox' />
-                                <TableCell>{t('gitTools.col.repository')}</TableCell>
+                                <TableCell sx={{ px: CELL_PX }}>{t('gitTools.col.repository')}</TableCell>
                                 <HeaderCells columns={columns} />
-                                <TableCell />
+                                <TableCell sx={{ px: 0.5 }} />
                             </TableRow>
                         </TableHead>
                         <TableBody>
@@ -236,7 +243,7 @@ export const SelectionBar: React.FC<{
                 <Button size='small' onClick={onClear} disabled={disabled || selectedCount === 0}>
                     {t('gitTools.common.clearSelection')}
                 </Button>
-                <Typography variant='body2' color='text.secondary' sx={{ mx: 1 }}>
+                <Typography variant='body2' color='textSecondary' sx={{ mx: 1 }}>
                     {t('gitTools.common.selectedCount', { selected: selectedCount, total: selectableCount })}
                 </Typography>
                 <Box sx={{ flexGrow: 1 }} />
@@ -281,7 +288,7 @@ export function OutcomeTable<T>({
                     <Table size='small'>
                         <TableHead>
                             <TableRow>
-                                <TableCell>{t('gitTools.col.repository')}</TableCell>
+                                <TableCell sx={{ px: CELL_PX }}>{t('gitTools.col.repository')}</TableCell>
                                 <HeaderCells columns={columns} />
                             </TableRow>
                         </TableHead>
@@ -291,7 +298,7 @@ export function OutcomeTable<T>({
                                 const previous = index > 0 ? repoOf(group.items[index - 1]) : null;
                                 return (
                                     <TableRow key={keyFor(item)} hover>
-                                        <TableCell sx={{ verticalAlign: 'top' }}>
+                                        <TableCell sx={{ verticalAlign: 'top', px: CELL_PX }}>
                                             {previous?.path !== repo.path && (
                                                 <RepoName relative={repo.relative} path={repo.path} />
                                             )}

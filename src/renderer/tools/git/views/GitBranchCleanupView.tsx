@@ -14,10 +14,13 @@ import type {
     GitScanResult,
 } from '@shared/tools/git/types';
 import {
+    CommitLines,
     DiscoveryNotice,
     GitConfirmDialog,
     GitIssueLines,
+    ISSUE_MIN_WIDTH,
     GitStatusChip,
+    RefName,
     ResultFilterBar,
     SummaryChips,
     type GitChipColor,
@@ -86,34 +89,12 @@ const MergedMark: React.FC<{ candidate: GitBranchCandidate | null }> = ({ candid
     }
     if (candidate?.merged === false) {
         return (
-            <Typography variant='body2' color='warning.main' sx={{ whiteSpace: 'nowrap' }}>
+            <Typography variant='body2' color='warning' sx={{ whiteSpace: 'nowrap' }}>
                 {t('gitTools.branch.unmerged')}
             </Typography>
         );
     }
     return null;
-};
-
-/** 既定ブランチに取り込まれていないコミットの一覧。 */
-const UnmergedCommits: React.FC<{ candidate: GitBranchCandidate }> = ({ candidate }) => {
-    const { t } = useTranslation();
-    return (
-        <Box>
-            <Typography variant='body2' color='text.secondary' sx={{ mb: 0.5 }}>
-                {t('gitTools.branch.unmergedTitle', { base: remoteBranchName(candidate.base) })}
-            </Typography>
-            {candidate.unmergedCommits.map(commit => (
-                <Typography key={commit.hash} variant='body2' sx={{ fontFamily: 'monospace' }}>
-                    {commit.hash} {commit.date} {commit.subject}
-                </Typography>
-            ))}
-            {candidate.unmergedTruncated && (
-                <Typography variant='body2' color='text.secondary'>
-                    {t('gitTools.branch.unmergedTruncated', { count: candidate.unmergedCommits.length })}
-                </Typography>
-            )}
-        </Box>
-    );
 };
 
 /** refs/remotes/origin/main を origin/main の形にする。 */
@@ -229,12 +210,7 @@ const BranchSection: React.FC<GitSectionProps> = ({ environment, registeredRoots
         {
             key: 'branch',
             header: t('gitTools.col.branch'),
-            render: row =>
-                row.candidate ? (
-                    <Typography variant='body2' sx={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
-                        {row.candidate.name}
-                    </Typography>
-                ) : null,
+            render: row => (row.candidate ? <RefName name={row.candidate.name} /> : null),
         },
         {
             key: 'status',
@@ -262,11 +238,15 @@ const BranchSection: React.FC<GitSectionProps> = ({ environment, registeredRoots
             header: t('gitTools.col.reason'),
             render: row =>
                 row.candidate && !isDeletable(row.candidate) ? (
-                    <Typography variant='body2' color='text.secondary' sx={{ overflowWrap: 'break-word' }}>
+                    <Typography
+                        variant='body2'
+                        color='textSecondary'
+                        sx={{ overflowWrap: 'anywhere', minWidth: ISSUE_MIN_WIDTH }}
+                    >
                         {t('gitTools.branch.checkedOut', { path: row.candidate.worktreePath })}
                     </Typography>
                 ) : (
-                    <GitIssueLines issues={row.issues} color={row.kind === 'error' ? 'error.main' : 'warning.main'} />
+                    <GitIssueLines issues={row.issues} color={row.kind === 'error' ? 'error' : 'warning'} />
                 ),
         },
     ];
@@ -292,11 +272,7 @@ const BranchSection: React.FC<GitSectionProps> = ({ environment, registeredRoots
         {
             key: 'branch',
             header: t('gitTools.col.branch'),
-            render: row => (
-                <Typography variant='body2' sx={{ fontFamily: 'monospace', whiteSpace: 'nowrap' }}>
-                    {row.branch}
-                </Typography>
-            ),
+            render: row => <RefName name={row.branch} />,
         },
         {
             key: 'status',
@@ -310,10 +286,7 @@ const BranchSection: React.FC<GitSectionProps> = ({ environment, registeredRoots
             header: t('gitTools.col.reason'),
             render: row =>
                 row.issue ? (
-                    <GitIssueLines
-                        issues={[row.issue]}
-                        color={row.status === 'failed' ? 'error.main' : 'warning.main'}
-                    />
+                    <GitIssueLines issues={[row.issue]} color={row.status === 'failed' ? 'error' : 'warning'} />
                 ) : null,
         },
     ];
@@ -322,7 +295,7 @@ const BranchSection: React.FC<GitSectionProps> = ({ environment, registeredRoots
         <GitEnvSection
             registeredRoots={registeredRoots}
             options={
-                <Typography variant='body2' color='text.secondary'>
+                <Typography variant='body2' color='textSecondary'>
                     {t('gitTools.branch.fetchNote')}
                 </Typography>
             }
@@ -335,7 +308,7 @@ const BranchSection: React.FC<GitSectionProps> = ({ environment, registeredRoots
                     {outcome && (
                         <Box sx={{ mb: 2 }}>
                             {outcome.cancelled && (
-                                <Typography variant='body2' color='warning.main'>
+                                <Typography variant='body2' color='warning'>
                                     {t('gitTools.common.stoppedNotice')}
                                 </Typography>
                             )}
@@ -378,7 +351,7 @@ const BranchSection: React.FC<GitSectionProps> = ({ environment, registeredRoots
                                 />
                             )}
                             {result.items.length > 0 && shown.length === 0 && (
-                                <Typography variant='body2' color='text.secondary' sx={{ mt: 2 }}>
+                                <Typography variant='body2' color='textSecondary' sx={{ mt: 2 }}>
                                     {t('gitTools.branch.noneFound')}
                                 </Typography>
                             )}
@@ -393,7 +366,13 @@ const BranchSection: React.FC<GitSectionProps> = ({ environment, registeredRoots
                                 disabled={run.busy !== null || stale}
                                 renderDetails={row =>
                                     row.candidate?.merged === false ? (
-                                        <UnmergedCommits candidate={row.candidate} />
+                                        <CommitLines
+                                            title={t('gitTools.branch.unmergedTitle', {
+                                                base: remoteBranchName(row.candidate.base),
+                                            })}
+                                            commits={row.candidate.unmergedCommits}
+                                            truncated={row.candidate.unmergedTruncated}
+                                        />
                                     ) : null
                                 }
                             />

@@ -138,7 +138,7 @@ const ResetSection: React.FC<GitSectionProps> = ({ environment, registeredRoots 
             render: plan => (
                 <CountValue
                     value={runnableCount(plan, plan.untrackedCount)}
-                    color={scannedOptions.includeUntracked ? undefined : 'text.primary'}
+                    color={scannedOptions.includeUntracked ? undefined : 'textPrimary'}
                 />
             ),
         },
@@ -153,16 +153,14 @@ const ResetSection: React.FC<GitSectionProps> = ({ environment, registeredRoots 
             render: plan => (
                 <CountValue
                     value={plan.hasSubmodules ? runnableCount(plan, plan.submoduleMoves.length) : null}
-                    color='info.main'
+                    color='info'
                 />
             ),
         },
         {
             key: 'reason',
             header: t('gitTools.col.reason'),
-            render: plan => (
-                <GitIssueLines issues={plan.issues} color={plan.kind === 'error' ? 'error.main' : 'warning.main'} />
-            ),
+            render: plan => <GitIssueLines issues={plan.issues} color={plan.kind === 'error' ? 'error' : 'warning'} />,
         },
     ];
     const outcomeColumns: GitTableColumn<GitResetOutcome>[] = [
@@ -177,13 +175,13 @@ const ResetSection: React.FC<GitSectionProps> = ({ environment, registeredRoots 
             key: 'tracked',
             header: t('gitTools.reset.colTracked'),
             align: 'right',
-            render: item => <CountValue value={item.status === 'reset' ? item.tracked : null} color='text.primary' />,
+            render: item => <CountValue value={item.status === 'reset' ? item.tracked : null} color='textPrimary' />,
         },
         {
             key: 'untracked',
             header: t('gitTools.reset.colUntracked'),
             align: 'right',
-            render: item => <CountValue value={item.status === 'reset' ? item.untracked : null} color='text.primary' />,
+            render: item => <CountValue value={item.status === 'reset' ? item.untracked : null} color='textPrimary' />,
         },
         {
             key: 'submodules',
@@ -192,7 +190,7 @@ const ResetSection: React.FC<GitSectionProps> = ({ environment, registeredRoots 
             render: item => (
                 <CountValue
                     value={item.status === 'reset' && item.hasSubmodules ? item.submodules : null}
-                    color='text.primary'
+                    color='textPrimary'
                 />
             ),
         },
@@ -200,7 +198,7 @@ const ResetSection: React.FC<GitSectionProps> = ({ environment, registeredRoots 
             key: 'reason',
             header: t('gitTools.col.reason'),
             render: item => (
-                <GitIssueLines issues={item.issues} color={item.status === 'error' ? 'error.main' : 'warning.main'} />
+                <GitIssueLines issues={item.issues} color={item.status === 'error' ? 'error' : 'warning'} />
             ),
         },
     ];
@@ -219,7 +217,7 @@ const ResetSection: React.FC<GitSectionProps> = ({ environment, registeredRoots 
                         }
                         label={t('gitTools.reset.includeUntracked')}
                     />
-                    <Typography variant='caption' color='text.secondary' sx={{ ml: 4, mt: -0.5, mb: 0.5 }}>
+                    <Typography variant='caption' color='textSecondary' sx={{ ml: 4, mt: -0.5, mb: 0.5 }}>
                         {t('gitTools.reset.includeUntrackedHint')}
                     </Typography>
                     <FormControlLabel
@@ -243,7 +241,7 @@ const ResetSection: React.FC<GitSectionProps> = ({ environment, registeredRoots 
                     {outcome && (
                         <Box sx={{ mb: 2 }}>
                             {outcome.cancelled && (
-                                <Typography variant='body2' color='warning.main'>
+                                <Typography variant='body2' color='warning'>
                                     {t('gitTools.common.stoppedNotice')}
                                 </Typography>
                             )}
@@ -278,7 +276,7 @@ const ResetSection: React.FC<GitSectionProps> = ({ environment, registeredRoots 
                                 />
                             )}
                             {result.items.length > 0 && shown.length === 0 && (
-                                <Typography variant='body2' color='text.secondary' sx={{ mt: 2 }}>
+                                <Typography variant='body2' color='textSecondary' sx={{ mt: 2 }}>
                                     {t('gitTools.reset.noneFound')}
                                 </Typography>
                             )}

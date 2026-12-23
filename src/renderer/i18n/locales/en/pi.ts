@@ -573,7 +573,7 @@ export default {
     cleanup: {
         title: 'pi Cleanup',
         description:
-            'Delete pi sessions, project trust records, the temporary package cache, saved model lists, logs, and crash records. Sessions are handled only in the default location ~/.pi/agent/sessions; another location set with sessionDir in settings.json or elsewhere is not handled. Log contents are not shown.',
+            'Delete pi sessions, trust records, caches, logs, crash records, old versions, and temporary files. Sessions are handled only in the default location ~/.pi/agent/sessions; another location set with sessionDir in settings.json or elsewhere is not handled. Log contents are not shown.',
         wslSection: 'WSL: {{distro}}',
         noCandidates: 'No cleanup targets found',
         name: 'Item',
@@ -598,38 +598,56 @@ export default {
         },
         item: {
             sessions: {
-                label: 'sessions',
-                desc: 'Sessions (conversation records), grouped by the working directory path recorded at the start of each session file. Files whose path cannot be read and empty folders are path-unknown rows, one per folder.',
+                label: 'Sessions',
+                desc: 'Session records per working directory path. Once deleted, they cannot be resumed. Files whose path cannot be read and empty folders are grouped into path-unknown rows.',
             },
             'trust-records': {
-                label: 'Trust records (trust.json)',
-                desc: 'Records of whether to trust project folders (answers to /trust and the trust prompt).',
+                label: 'Trust records',
+                desc: 'Your answers on whether to trust project folders. Once deleted, trust follows the record of a parent folder or the default setting.',
             },
             'tmp-extensions': {
-                label: 'tmp/extensions',
-                desc: 'Cache of temporary packages given with -e: one for all npm packages and one per Git host. They are fetched again the next time they are given with -e.',
+                label: 'Temporary packages',
+                desc: 'Cache of packages given with -e. Fetched again when needed.',
             },
             'models-store': {
-                label: 'models-store.json',
-                desc: 'Saved model lists per provider fetched from pi.dev and others. Until the next fetch, pi uses the lists bundled with it (fetching is not possible offline).',
+                label: 'Model lists',
+                desc: 'Model lists fetched from providers. Until the next fetch, pi uses the lists bundled with it.',
             },
-            'mcp-log': { label: 'mcp.log', desc: 'Log messages sent by MCP servers.' },
+            'mcp-log': {
+                label: 'MCP log',
+                desc: 'Records sent by MCP servers. Deleting them does not affect how pi works.',
+            },
             'mcp-log-old': {
-                label: 'mcp.log.1',
-                desc: 'The previous MCP server log, moved aside when it grew past 5 MB.',
+                label: 'Old MCP log',
+                desc: 'The previous records, switched out when the log grew large. Deleting them does not affect how pi works.',
             },
             'debug-log': {
-                label: 'pi-debug.log',
-                desc: 'Output of /debug, including the rendered screen lines and all messages of the session at that time.',
+                label: 'Debug output',
+                desc: 'Screen contents and all messages of the conversation, written by /debug. Deleting it does not affect how pi works.',
             },
             'tui-crash-log': {
-                label: 'pi-tui-crash.log',
-                desc: 'Record written when rendering stopped on a line wider than the screen, including all rendered lines (conversation content).',
+                label: 'Rendering error record',
+                desc: 'Record of the screen when rendering stopped. It includes conversation content. Deleting it does not affect how pi works.',
             },
-            'tui-debug-log': { label: 'pi-tui-debug.log', desc: 'Redraw records written when PI_TUI_DEBUG_REDRAW=1.' },
+            'tui-debug-log': {
+                label: 'Redraw records',
+                desc: 'Records written when PI_TUI_DEBUG_REDRAW=1 is set. Deleting them does not affect how pi works.',
+            },
             crashes: {
-                label: 'crashes.json',
-                desc: 'The last 5 crash records (stack, working directory, and session file path). After deletion, pi does not report the crashes at the next start.',
+                label: 'Crash records',
+                desc: 'The last 5 crash records. Once deleted, pi does not report the crashes at the next start.',
+            },
+            'old-releases': {
+                label: 'Old pi versions',
+                desc: 'Left over after updates. The current version is kept.',
+            },
+            'update-staging': {
+                label: 'Update temporary files',
+                desc: 'Left over from updates that stopped partway. Installed versions are not affected.',
+            },
+            'temp-files': {
+                label: 'Temporary files',
+                desc: 'Full output of long commands, pasted images, files from sharing or editing in progress, and more. Once deleted, past sessions can no longer open them.',
             },
         },
     },

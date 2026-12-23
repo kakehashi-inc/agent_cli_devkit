@@ -15,19 +15,12 @@ import { sqliteBlockedNotice } from '../common/sqlite/sqliteNotices';
 import type { SqliteStore } from '../common/sqlite/sqliteStore';
 import { HomeFs } from '../common/wsl/HomeFs';
 import type { WslDetector } from '../common/wsl/WslDetector';
-import {
-    AGY_SUMMARIES_DB,
-    agyConversationIdOf,
-    createAgyWorktreeRemover,
-    measureAgyConversations,
-    removeAgyConversations,
-} from './agyConversationArtifacts';
-import { readAgyConversationBlobs } from './agyConversationDb';
+import { createAgyWorktreeRemover, measureAgyConversations, removeAgyConversations } from './agyConversationArtifacts';
+import { AGY_CONVERSATIONS_REL, readAgyConversations, type AgyConversations } from './agyConversations';
 import { editAgyFile } from './agyFileEdit';
-import { readAgyTrajectoryMetadata, type AgyTrajectoryMetadata } from './agyTrajectoryMetadata';
+import { agySummariesPath } from './agySummariesDatabase';
 import { agyPathDisplay, agyPathRowKey, normalizeAgyPath, normalizeAgyWorkspaceUri } from './agyWorkspacePath';
 
-const CONVERSATIONS_REL = `${AGY_CLI_DIR}/conversations`;
 const HISTORY_REL = `${AGY_CLI_DIR}/history.jsonl`;
 const LAST_CONVERSATIONS_REL = `${AGY_CLI_DIR}/cache/last_conversations.json`;
 const DEFAULT_PROJECT_ID_REL = `${AGY_CLI_DIR}/cache/default_project_id.txt`;
@@ -97,42 +90,11 @@ async function protectedProjectIds(fs: HomeFs): Promise<Set<string> | null> {
 }
 
 /**
- * conversations の各会話のメタデータを読む。.pb と、読めない .db、読み切れないメタデータの値は null。
- * 値が null の会話も会話が存在することを表すためにキーとして持つ。
- */
-async function readConversations(
-    probe: CleanupProbe,
-    store: SqliteStore
-): Promise<Map<string, AgyTrajectoryMetadata | null>> {
-    const entries = await probe.listNested(await homePath(probe, CONVERSATIONS_REL), 1);
-    const conversations = new Map<string, AgyTrajectoryMetadata | null>();
-    const databases: { id: string; path: string }[] = [];
-    for (const entry of entries) {
-        const id = agyConversationIdOf(entry.rel);
-        if (id === null || (!entry.rel.endsWith('.pb') && !entry.rel.endsWith('.db'))) continue;
-        if (!conversations.has(id)) conversations.set(id, null);
-        if (entry.rel.endsWith('.db') && entry.type === 'file') databases.push({ id, path: entry.path });
-    }
-    const blobs = await readAgyConversationBlobs(
-        store,
-        databases.map(database => database.path)
-    );
-    databases.forEach(({ id }, index) => {
-        const blob = blobs[index];
-        const metadata = blob ? readAgyTrajectoryMetadata(blob) : null;
-        if (metadata?.complete) conversations.set(id, metadata);
-    });
-    return conversations;
-}
-
-/**
  * 各会話が属するパス（正規化済み）を求める。パスを読めない会話は null。
  * 自身以外のフィールド 6、次にフィールド 5 の会話が存在すれば、その会話に従う。フィールド 6 が自身なら最上位の会話として扱う。
  * たどる先が無ければ、フィールド 7 で空でない最初の値を使う。たどる先が循環している場合は null。
  */
-function conversationPaths(
-    conversations: ReadonlyMap<string, AgyTrajectoryMetadata | null>
-): Map<string, string | null> {
+function conversationPaths(conversations: AgyConversations): Map<string, string | null> {
     const paths = new Map<string, string | null>();
     const resolve = (id: string, visiting: ReadonlySet<string>): string | null => {
         const known = paths.get(id);
@@ -242,7 +204,7 @@ async function loadLayout(probe: CleanupProbe, fs: HomeFs, store: SqliteStore): 
         }
         return row;
     };
-    for (const [id, path] of conversationPaths(await readConversations(probe, store))) {
+    for (const [id, path] of conversationPaths(await readAgyConversations(probe, store))) {
         if (path !== null) rowOf(path).conversationIds.push(id);
     }
     const definitions = await readDefinitions(fs);
@@ -344,9 +306,9 @@ async function removeLastConversations(fs: HomeFs, keys: ReadonlySet<string>, os
 
 /** 会話か要約の DB があるか。 */
 async function hasConversationDatabases(probe: CleanupProbe): Promise<boolean> {
-    const entries = await probe.listNested(await homePath(probe, CONVERSATIONS_REL), 1);
+    const entries = await probe.listNested(await homePath(probe, AGY_CONVERSATIONS_REL), 1);
     if (entries.some(entry => entry.rel.endsWith('.db'))) return true;
-    return (await probe.listNested(await homePath(probe, `${AGY_CLI_DIR}/${AGY_SUMMARIES_DB}`), 0)).length > 0;
+    return (await probe.listNested(await agySummariesPath(probe), 0)).length > 0;
 }
 
 /**

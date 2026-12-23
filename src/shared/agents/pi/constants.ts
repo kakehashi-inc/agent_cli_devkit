@@ -112,16 +112,26 @@ export const PI_SESSION_DIR_KEY = 'sessionDir';
 // プロジェクトのフォルダーの信頼の記録。キーは実パスに解決したフォルダーの絶対パス、値は true（信頼する）、
 // false（信頼しない）、null（判断なし）。pi は先頭の BOM を除いた厳密な JSON として読み、値が 3 種類以外なら読み込めない。
 export const PI_TRUST_REL = `${PI_AGENT_DIR}/trust.json`;
+// インストーラーで導入した pi 本体の置き場所。releases/<版> に各版を置き、current-version が使っている版の番号を持つ。
+// staging は更新が新しい版を組み立てる場所。
+export const PI_INSTALL_REL = `${PI_AGENT_DIR}/install`;
+
+// 子要素をハンドラーかリゾルバで特定する候補のキー。
 export const PI_SESSIONS_CLEANUP_KEY = 'sessions';
 export const PI_TRUST_RECORDS_CLEANUP_KEY = 'trust-records';
+export const PI_OLD_RELEASES_CLEANUP_KEY = 'old-releases';
+export const PI_UPDATE_STAGING_CLEANUP_KEY = 'update-staging';
+export const PI_TEMP_FILES_CLEANUP_KEY = 'temp-files';
 
-// エージェントディレクトリのうち、消しても pi が作り直すか使わなくなるだけのものを対象にする。
+// エージェントディレクトリと OS の一時フォルダのうち、消しても pi が作り直すか使わなくなるだけのものを対象にする。
+// location は ~/.pi/agent からの相対パスで、OS の一時フォルダは {temp}... で書く。
 // セッション（sessions）は作業ディレクトリのパスごとの行、信頼の記録（trust.json）はキーごとの行として、
 // それぞれハンドラーで一覧・削除する。ログとクラッシュの記録は削除だけを行い、中身を表示しない。
 // 設定（settings.json・keybindings.json）、資格情報（auth.json・mcp-auth.json・oauth.json.migrated）、
 // models.json・mcp.json、スキル・プロンプトテンプレート・拡張・テーマ、npm と Git で導入したパッケージ（npm・git）、
-// pi が導入する補助ツール（bin）、pi が起動時に移すか警告する旧配置（hooks・tools・commands と直下の *.jsonl）、
-// pi のロック（*.lock）、アプリ専用の退避先（mcp-disabled.json・settings-disabled-packages.json・extensions-disabled）は対象にしない。
+// 使っている版の本体と導入の記録（install の current-version・managed-install.json）、pi が導入する補助ツール（bin）、
+// pi が起動時に移すか警告する旧配置（hooks・tools・commands と直下の *.jsonl）、pi のロック（*.lock）、
+// アプリ専用の退避先（mcp-disabled.json・settings-disabled-packages.json・extensions-disabled）は対象にしない。
 export const CLEANUP_CANDIDATES: CleanupCandidateSpec[] = [
     {
         key: PI_SESSIONS_CLEANUP_KEY,
@@ -135,8 +145,8 @@ export const CLEANUP_CANDIDATES: CleanupCandidateSpec[] = [
         defaultChecked: false,
         expandable: true,
         childKind: 'file',
-        editsFileOnly: true,
         confirmWarningKey: 'pi.cleanup.confirmWarning.trustRecords',
+        location: 'trust.json',
     },
     // -e で指定した一時パッケージのキャッシュ。直下は npm（全パッケージで共有する 1 つの npm プロジェクト）と git-<ホスト>。
     { key: 'tmp-extensions', path: 'tmp/extensions', defaultChecked: false, expandable: true, childKind: 'dir' },
@@ -152,6 +162,28 @@ export const CLEANUP_CANDIDATES: CleanupCandidateSpec[] = [
     { key: 'tui-debug-log', path: 'pi-tui-debug.log', kind: 'file', defaultChecked: false },
     // 直近 5 件のクラッシュの記録（スタック・作業ディレクトリ・セッションファイルのパスを含む）。
     { key: 'crashes', path: 'crashes.json', kind: 'file', defaultChecked: false },
+    // 使っている版（current-version）以外の版の本体。
+    {
+        key: PI_OLD_RELEASES_CLEANUP_KEY,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        location: 'install/releases',
+    },
+    {
+        key: PI_UPDATE_STAGING_CLEANUP_KEY,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        location: 'install/staging/update-*',
+    },
+    {
+        key: PI_TEMP_FILES_CLEANUP_KEY,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: '{temp}pi-*',
+    },
 ];
 
 // settings.json の項目のうち表で編集できるタイムアウト。pi は数値のほかに "disabled"（0 と同じ）と数字の文字列を受け付ける。

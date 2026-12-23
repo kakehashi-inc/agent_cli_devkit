@@ -33,6 +33,10 @@ export const gitToolsApi: GitToolsIpcApi = {
         scan: request => ipcRenderer.invoke(C.COMMIT_SCAN, request),
         apply: request => ipcRenderer.invoke(C.COMMIT_APPLY, request),
     },
+    push: {
+        scan: request => ipcRenderer.invoke(C.PUSH_SCAN, request),
+        apply: request => ipcRenderer.invoke(C.PUSH_APPLY, request),
+    },
     remote: {
         scan: request => ipcRenderer.invoke(C.REMOTE_SCAN, request),
         apply: request => ipcRenderer.invoke(C.REMOTE_APPLY, request),

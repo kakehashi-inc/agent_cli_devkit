@@ -383,7 +383,7 @@ const AssetSection: React.FC<{
     if (loading) {
         return (
             <Paper variant='outlined' sx={{ p: 2, mb: 2 }}>
-                <Typography color='text.secondary'>{t('common.loading')}</Typography>
+                <Typography color='textSecondary'>{t('common.loading')}</Typography>
             </Paper>
         );
     }
@@ -445,11 +445,11 @@ const AssetSection: React.FC<{
                         <AssetSearchField value={searchQuery} onChange={setKindSearchQuery} />
 
                         {entries.length === 0 ? (
-                            <Typography color='text.secondary' sx={{ py: 1 }}>
+                            <Typography color='textSecondary' sx={{ py: 1 }}>
                                 {t(`${agentId}.assets.noEntries`)}
                             </Typography>
                         ) : filteredEntries.length === 0 ? (
-                            <Typography color='text.secondary' sx={{ py: 1 }}>
+                            <Typography color='textSecondary' sx={{ py: 1 }}>
                                 {t('common.noSearchResults')}
                             </Typography>
                         ) : (
@@ -632,7 +632,7 @@ export const AssetManagerView: React.FC<Props> = ({ agentId, api, columns, profi
                     <Typography variant='h4' component='h1' sx={{ mb: 1 }}>
                         {t(`${agentId}.assets.title`)}
                     </Typography>
-                    <Typography variant='body2' color='text.secondary'>
+                    <Typography variant='body2' color='textSecondary'>
                         {t(`${agentId}.assets.descriptionText`)}
                     </Typography>
                 </Box>

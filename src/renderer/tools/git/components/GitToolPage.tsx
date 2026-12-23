@@ -100,7 +100,7 @@ export const GitToolPage: React.FC<{
                     <Typography variant='h4' component='h1' sx={{ mb: 1 }}>
                         {t(titleKey)}
                     </Typography>
-                    <Typography variant='body2' color='text.secondary'>
+                    <Typography variant='body2' color='textSecondary'>
                         {t(descKey)}
                     </Typography>
                 </Box>

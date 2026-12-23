@@ -69,7 +69,7 @@ export const GrokAssetManager: React.FC = () => {
                     <Typography variant='h4' component='h1' sx={{ mb: 1 }}>
                         {t('grok.assetManager.title')}
                     </Typography>
-                    <Typography variant='body2' color='text.secondary'>
+                    <Typography variant='body2' color='textSecondary'>
                         {t('grok.assetManager.description')}
                     </Typography>
                 </Box>

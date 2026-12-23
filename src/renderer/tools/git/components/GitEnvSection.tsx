@@ -86,13 +86,7 @@ export const GitEnvSection: React.FC<{
                                 variant={percent === undefined ? 'indeterminate' : 'determinate'}
                                 value={percent}
                             />
-                            <Typography
-                                variant='caption'
-                                color='text.secondary'
-                                noWrap
-                                component='div'
-                                sx={{ mt: 0.5 }}
-                            >
+                            <Typography variant='caption' color='textSecondary' noWrap component='div' sx={{ mt: 0.5 }}>
                                 {progress && progress.total > 0
                                     ? t('gitTools.section.progress', {
                                           done: progress.done,

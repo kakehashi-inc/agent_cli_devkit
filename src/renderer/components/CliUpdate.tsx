@@ -72,7 +72,7 @@ const VersionCell: React.FC<{ row: CliUpdateRow }> = ({ row }) => {
                     <ArrowIcon sx={{ fontSize: 16, color: 'text.secondary' }} />
                     <Typography
                         variant='body2'
-                        color={state === 'available' ? 'primary.main' : 'text.secondary'}
+                        color={state === 'available' ? 'primary' : 'textSecondary'}
                         sx={{ fontFamily: 'monospace', fontWeight: state === 'available' ? 600 : 400 }}
                     >
                         {row.latest ?? t('cliUpdate.unknownVersion')}
@@ -80,7 +80,7 @@ const VersionCell: React.FC<{ row: CliUpdateRow }> = ({ row }) => {
                 </>
             )}
             {updatedFrom && (
-                <Typography variant='caption' color='text.secondary'>
+                <Typography variant='caption' color='textSecondary'>
                     {t('cliUpdate.updatedFrom', { version: updatedFrom })}
                 </Typography>
             )}
@@ -116,7 +116,7 @@ const CliRow: React.FC<{ row: CliUpdateRow; disabled: boolean }> = ({ row, disab
                     <Typography variant='body2' sx={{ fontWeight: 600 }}>
                         {name}
                     </Typography>
-                    <Typography variant='caption' color='text.secondary' sx={{ fontFamily: 'monospace' }}>
+                    <Typography variant='caption' color='textSecondary' sx={{ fontFamily: 'monospace' }}>
                         {row.commandLine}
                     </Typography>
                 </TableCell>
@@ -249,14 +249,14 @@ const EnvironmentSection: React.FC<{ section: CliUpdateSection }> = ({ section }
             {rows === null ? (
                 <Box>
                     <LinearProgress />
-                    <Typography variant='body2' color='text.secondary' sx={{ mt: 1 }}>
+                    <Typography variant='body2' color='textSecondary' sx={{ mt: 1 }}>
                         {t('cliUpdate.checking')}
                     </Typography>
                 </Box>
             ) : error !== null ? (
                 <Alert severity='error'>{t('cliUpdate.checkFailed', { error })}</Alert>
             ) : rows.length === 0 ? (
-                <Typography variant='body2' color='text.secondary'>
+                <Typography variant='body2' color='textSecondary'>
                     {t('cliUpdate.noCli')}
                 </Typography>
             ) : (
@@ -308,7 +308,7 @@ export const CliUpdate: React.FC = () => {
                     <Typography variant='h4' component='h1' sx={{ mb: 1 }}>
                         {t('cliUpdate.title')}
                     </Typography>
-                    <Typography variant='body2' color='text.secondary'>
+                    <Typography variant='body2' color='textSecondary'>
                         {t('cliUpdate.desc')}
                     </Typography>
                 </Box>

@@ -147,30 +147,56 @@ export const CLAUDE_PLUGIN_CAPABILITIES: PluginCapabilities = {
 // クリーンアップ候補
 // ============================================================
 
-// ~/.claude 外の一時物を扱う特別候補のキー。
+// OS の一時フォルダの Claude Code の一時ルートを調べる候補のキー。
 // - BUNDLED_SKILLS: 一時ルート配下 bundled-skills/<バージョン>（組み込みスキルの展開先）。
 // - BASH_EDIT_DIFF: 一時ルート配下 bash-edit-diff のうち、どのプロジェクトの会話履歴にも対応しないもの。
+// - WORKSPACES: 一時ルート配下のセッションの作業フォルダのうち、どのプロジェクトにも会話にも対応しないもの。
 export const CLAUDE_TEMP_CLEANUP_KEYS = {
     BUNDLED_SKILLS: 'temp-bundled-skills',
     BASH_EDIT_DIFF: 'temp-bash-edit-diff',
+    WORKSPACES: 'temp-workspaces',
+} as const;
+
+// 名前や版で特定したものだけを子要素にする候補のキー。
+// - OLD_VERSIONS: 自動更新で入れ替わった版の本体と、更新の途中のファイル。今の版は出さない。
+// - DAEMON_LOG: バックグラウンドのプロセスのログ。
+// - FETCHED_CACHES: 取得し直せる一覧・組織の設定の写し。
+// - PLUGIN_SET_ASIDE: プラグインの導入記録と保存データの、読み戻されない控え。
+// - SETTINGS_BACKUPS: /doctor が設定を直す前に残した控え。
+// - HEAP_DUMPS: /heapdump が書き出したメモリの記録。
+// - TEMP_FILES: OS の一時フォルダと一時ルートの直下に、Claude Code が固有の名前で作る一時物。
+export const CLAUDE_NAMED_CLEANUP_KEYS = {
+    OLD_VERSIONS: 'old-versions',
+    DAEMON_LOG: 'daemon-log',
+    FETCHED_CACHES: 'fetched-caches',
+    PLUGIN_SET_ASIDE: 'plugin-set-aside',
+    SETTINGS_BACKUPS: 'settings-backups',
+    HEAP_DUMPS: 'heap-dumps',
+    TEMP_FILES: 'temp-files',
 } as const;
 
 // 会話履歴の候補キー。ワークスペースのパスごとの子要素に、同じパスの一時物（OS の一時フォルダの
-// セッション作業フォルダ・bash-edit-diff、MCP ログのキャッシュ）を連動させる。memory は含めない。
+// セッション作業フォルダ・bash-edit-diff、MCP ログのキャッシュ）と、~/.claude 配下のセッションごとの保存物、
+// 入力履歴のセッションの行を連動させる。memory は含めない。
 export const CLAUDE_PROJECTS_CLEANUP_KEY = 'projects';
 // 自動メモリの候補キー。~/.claude/projects/<プロジェクト名>/memory を 1 件ずつの子要素にする。
 export const CLAUDE_PROJECT_MEMORY_CLEANUP_KEY = 'project-memory';
 // プロジェクト記録の候補キー。全体設定ファイルの projects のキーをパスごとにまとめた子要素にする。
 export const CLAUDE_PROJECT_RECORDS_CLEANUP_KEY = 'project-records';
 
-// クリーンアップ候補（~/.claude 配下と ~/.claude 外の一時物、表示順・projects 先頭）。
-// 対象は公式ドキュメント（claude-directory の「Application data」）が手動削除してよいとする
-// 履歴／キャッシュ／一時／ログと、OS の一時フォルダに Claude Code が残す一時物。末尾の
-// image-cache / todos / statsig / logs は現行版が書き込まない旧版のディレクトリ。
-// 次は対象外: 設定・認証情報（settings.json / .credentials.json）、agents / skills / commands 等の
-// 利用者資産、plugins の導入物（skills/.trash・plugins/.trash の退避分のみ対象）、agent-memory、
-// jobs / daemon / teams / ide（バックグラウンドセッション等の稼働状態）、sessions（稼働中
-// セッションの登録。終了時に Claude Code 自身が消す）、一時ルート自体と Claude Code 自身が掃除する一時物。
+// クリーンアップ候補（表示順・projects 先頭）。location は ~/.claude からの相対パスで、それ以外の場所は
+// ホームからのパス（~/...）か OS の一時フォルダ（{temp}...）で書く。
+// 対象は、公式ドキュメント（claude-directory の「Application data」）が削除してよいとする履歴・キャッシュ・
+// 一時物・ログと、~/.claude 外に Claude Code が残す一時物・以前の版の本体。
+// image-cache / todos / statsig / logs / feedback/drafts は現行版が書き込まないもの。
+// 次は対象外:
+// - 設定・認証情報（settings.json / .credentials.json / remote-settings-consent.json）と、
+//   agents / skills / commands 等の利用者資産、agent-memory
+// - plugins の導入物とその保存データ（cache / store / synced / repos / marketplaces / data と導入の記録）
+// - バックグラウンドセッションの状態（jobs / daemon）と、稼働中のプロセスの登録・ロック（sessions / ide、
+//   ~/.local/state/claude、OS の一時フォルダのソケット）
+// - 今の版の本体、一時ルート自体、CLAUDE_CONFIG_DIR で移した環境、Claude Desktop のデータ
+// - ほかのツールが ~/.claude に置いたもの（agent-dashboard など）と、利用者のプロジェクトの中のもの
 // デフォルトはすべてチェック OFF（ユーザーが明示的に選択する）。
 export const CLEANUP_CANDIDATES: CleanupCandidateSpec[] = [
     {
@@ -185,6 +211,7 @@ export const CLEANUP_CANDIDATES: CleanupCandidateSpec[] = [
         defaultChecked: false,
         expandable: true,
         childKind: 'dir',
+        location: 'projects/*/memory',
         confirmWarningKey: 'claude.cleanup.confirmWarning.projectMemory',
     },
     {
@@ -192,27 +219,105 @@ export const CLEANUP_CANDIDATES: CleanupCandidateSpec[] = [
         defaultChecked: false,
         expandable: true,
         childKind: 'file',
+        location: '~/.claude.json',
         confirmWarningKey: 'claude.cleanup.confirmWarning.projectRecords',
-        editsFileOnly: true,
     },
     { key: 'plans', defaultChecked: false, expandable: true, childKind: 'file' },
-    { key: 'file-history', defaultChecked: false },
     { key: 'history', defaultChecked: false, kind: 'file', path: 'history.jsonl' },
     { key: 'paste-cache', defaultChecked: false },
+    { key: 'file-history', defaultChecked: false },
     { key: 'uploads', defaultChecked: false },
-    { key: 'shell-snapshots', defaultChecked: false },
-    { key: 'cache', defaultChecked: false },
-    { key: 'debug', defaultChecked: false },
-    { key: 'session-env', defaultChecked: false },
+    { key: 'image-cache', defaultChecked: false },
     { key: 'tasks', defaultChecked: false },
+    { key: 'teams', defaultChecked: false },
+    { key: 'dev-mods', defaultChecked: false },
+    { key: 'session-env', defaultChecked: false },
+    { key: 'shell-snapshots', defaultChecked: false },
     { key: 'usage-data', defaultChecked: false },
+    { key: 'stats-cache', defaultChecked: false, kind: 'file', path: 'stats-cache.json' },
+    { key: 'telemetry', defaultChecked: false },
     { key: 'feedback-bundles', defaultChecked: false },
+    { key: 'feedback-drafts', defaultChecked: false, path: 'feedback/drafts' },
+    { key: 'backups', defaultChecked: false },
+    {
+        key: CLAUDE_NAMED_CLEANUP_KEYS.SETTINGS_BACKUPS,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: 'settings.json.doctor-backup-*',
+    },
     { key: 'skills-trash', defaultChecked: false, path: 'skills/.trash' },
     { key: 'plugins-trash', defaultChecked: false, path: 'plugins/.trash' },
-    { key: 'backups', defaultChecked: false },
-    { key: CLAUDE_TEMP_CLEANUP_KEYS.BUNDLED_SKILLS, defaultChecked: false, expandable: true, childKind: 'dir' },
-    { key: CLAUDE_TEMP_CLEANUP_KEYS.BASH_EDIT_DIFF, defaultChecked: false, expandable: true, childKind: 'dir' },
-    { key: 'image-cache', defaultChecked: false },
+    {
+        key: CLAUDE_NAMED_CLEANUP_KEYS.PLUGIN_SET_ASIDE,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location:
+            'plugins/installed_plugins.set-aside.*, plugins/installed_plugins.unreadable.*, plugins/data/.set-aside',
+    },
+    { key: 'plugins-mcpb', defaultChecked: false, path: 'plugins/mcpb' },
+    { key: 'cache', defaultChecked: false },
+    {
+        key: CLAUDE_NAMED_CLEANUP_KEYS.FETCHED_CACHES,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location:
+            'plugins/*-cache*.json, plugins/skill-text-index.json, remote-settings.json, policy-limits.json, gh-pr-status-cache.json',
+    },
+    { key: 'debug', defaultChecked: false },
+    { key: 'child-logs', defaultChecked: false },
+    {
+        key: CLAUDE_NAMED_CLEANUP_KEYS.DAEMON_LOG,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: 'daemon.log*',
+    },
+    { key: 'seed-admin', defaultChecked: false },
+    {
+        key: CLAUDE_NAMED_CLEANUP_KEYS.OLD_VERSIONS,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: '~/.local/share/claude/versions, ~/.local/bin/claude.exe.old.*, ~/.cache/claude/staging, local',
+    },
+    {
+        key: CLAUDE_NAMED_CLEANUP_KEYS.HEAP_DUMPS,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: '~/Desktop/*.heapsnapshot, ~/Desktop/*-diagnostics.json',
+    },
+    {
+        key: CLAUDE_TEMP_CLEANUP_KEYS.WORKSPACES,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        location: '{temp}claude*',
+    },
+    {
+        key: CLAUDE_TEMP_CLEANUP_KEYS.BASH_EDIT_DIFF,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        location: '{temp}claude*/bash-edit-diff',
+    },
+    {
+        key: CLAUDE_TEMP_CLEANUP_KEYS.BUNDLED_SKILLS,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        location: '{temp}claude*/bundled-skills',
+    },
+    {
+        key: CLAUDE_NAMED_CLEANUP_KEYS.TEMP_FILES,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: '{temp}claude-*, {temp}cc-history-prefetch-*, {temp}claude*/srt-*, {temp}claude*/plugin-tool-staging',
+    },
     { key: 'todos', defaultChecked: false },
     { key: 'statsig', defaultChecked: false },
     { key: 'logs', defaultChecked: false },

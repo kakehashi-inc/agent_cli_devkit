@@ -253,7 +253,7 @@ export const SettingsSection: React.FC<Props> = ({ env, onNotify, profile }) => 
 
     if (loading) {
         return (
-            <Typography color='text.secondary' sx={{ py: 1 }}>
+            <Typography color='textSecondary' sx={{ py: 1 }}>
                 {t('common.loading')}
             </Typography>
         );
@@ -282,7 +282,7 @@ export const SettingsSection: React.FC<Props> = ({ env, onNotify, profile }) => 
             )}
 
             {blocked ? null : searching && groupedFields.length === 0 ? (
-                <Typography color='text.secondary' sx={{ py: 1 }}>
+                <Typography color='textSecondary' sx={{ py: 1 }}>
                     {t('common.noSearchResults')}
                 </Typography>
             ) : (
@@ -334,7 +334,7 @@ export const SettingsSection: React.FC<Props> = ({ env, onNotify, profile }) => 
                                                         <Typography variant='body2' sx={{ fontWeight: 600 }}>
                                                             {t(`claude.settings.field.${f.key}.label`)}
                                                         </Typography>
-                                                        <Typography variant='caption' color='text.secondary'>
+                                                        <Typography variant='caption' color='textSecondary'>
                                                             {t(`claude.settings.field.${f.key}.desc`)}
                                                         </Typography>
                                                     </TableCell>

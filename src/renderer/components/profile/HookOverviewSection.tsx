@@ -302,7 +302,7 @@ export const HookOverviewSection: React.FC<ProfileSectionProps<HookOverviewSecti
                     </Alert>
                 )}
                 {rows.length === 0 ? (
-                    <Typography color='text.secondary' sx={{ py: 1 }}>
+                    <Typography color='textSecondary' sx={{ py: 1 }}>
                         {t('common.profile.hook.noRows')}
                     </Typography>
                 ) : (
@@ -331,7 +331,7 @@ export const HookOverviewSection: React.FC<ProfileSectionProps<HookOverviewSecti
                                                 <Typography
                                                     component='div'
                                                     variant='caption'
-                                                    color='text.secondary'
+                                                    color='textSecondary'
                                                     sx={{ fontFamily: 'monospace', overflowWrap: 'anywhere' }}
                                                 >
                                                     {row.hookName}

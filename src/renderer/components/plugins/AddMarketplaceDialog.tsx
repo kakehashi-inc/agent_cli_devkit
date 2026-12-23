@@ -107,7 +107,7 @@ export const AddMarketplaceDialog: React.FC<Props> = ({ api, env, capabilities, 
                 {busy && (
                     <>
                         <LinearProgress sx={{ mt: 2 }} />
-                        <Typography variant='caption' color='text.secondary'>
+                        <Typography variant='caption' color='textSecondary'>
                             {t('pluginManager.working')}
                         </Typography>
                     </>

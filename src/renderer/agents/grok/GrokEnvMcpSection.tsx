@@ -234,10 +234,10 @@ export const GrokEnvMcpSection: React.FC<Props> = ({ info, onNotify, reloadNonce
     return (
         <Box sx={{ mb: 4 }}>
             <Paper sx={{ p: 2, mb: 2 }}>
-                <Typography variant='body2' color='text.secondary' sx={{ mb: 0.5 }}>
+                <Typography variant='body2' color='textSecondary' sx={{ mb: 0.5 }}>
                     {t('grok.grokMcp.configPath')}: {info.configPath}
                 </Typography>
-                <Typography variant='body2' color='text.secondary'>
+                <Typography variant='body2' color='textSecondary'>
                     {t('grok.grokMcp.disabledConfigPath')}: {info.disabledConfigPath}
                 </Typography>
             </Paper>
@@ -254,7 +254,7 @@ export const GrokEnvMcpSection: React.FC<Props> = ({ info, onNotify, reloadNonce
                         <Typography variant='subtitle1' sx={{ mb: 1 }}>
                             {t('grok.grokMcp.enabledServers')}
                             {enabledServers.length > 0 && (
-                                <Typography variant='caption' color='text.secondary' sx={{ ml: 2 }}>
+                                <Typography variant='caption' color='textSecondary' sx={{ ml: 2 }}>
                                     ({t('grok.grokMcp.dragToReorder')})
                                 </Typography>
                             )}
@@ -277,7 +277,7 @@ export const GrokEnvMcpSection: React.FC<Props> = ({ info, onNotify, reloadNonce
                         <Typography variant='subtitle1' sx={{ mb: 1 }}>
                             {t('grok.grokMcp.disabledServers')}
                             {disabledServers.length > 0 && (
-                                <Typography variant='caption' color='text.secondary' sx={{ ml: 2 }}>
+                                <Typography variant='caption' color='textSecondary' sx={{ ml: 2 }}>
                                     ({t('grok.grokMcp.dragToReorder')})
                                 </Typography>
                             )}

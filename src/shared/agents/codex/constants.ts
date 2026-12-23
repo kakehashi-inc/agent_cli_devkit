@@ -1,6 +1,7 @@
 // ============================================================
 // Codex 固有の定数・IPC チャンネル・レジストリ
 // ============================================================
+import { databaseCompactionCandidate } from '../databaseCompaction';
 import type {
     AssetKind,
     CleanupCandidateSpec,
@@ -131,19 +132,17 @@ export const CODEX_PLUGIN_CAPABILITIES: PluginCapabilities = {
 // クリーンアップ候補
 // ============================================================
 
-// スタンドアロン版 Codex のパッケージ領域（~/.codex/packages/standalone）。
-// releases/<version>-<target>/ に各バージョンの実体を置き、current（シンボリックリンク）が
-// 使用中のバージョンを指す。auto-update-version は自動更新で切り替え予定のバージョン名を持つ。
-const CODEX_STANDALONE_REL = `${CODEX_DIR}/packages/standalone`;
-export const CODEX_STANDALONE_CURRENT_REL = `${CODEX_STANDALONE_REL}/current`;
-export const CODEX_STANDALONE_AUTO_UPDATE_REL = `${CODEX_STANDALONE_REL}/auto-update-version`;
+// Codex 本体のパッケージ領域。standalone はスタンドアロン版の CLI、app-server-daemon は常駐サーバーのもの。
+// どちらも releases/<version>-<target>/ に各バージョンの実体を置き、current（リンク）が使用中のバージョンを指す。
+// auto-update-version は自動更新で切り替え予定のバージョン名を持つ。
+export const CODEX_STANDALONE_REL = `${CODEX_DIR}/packages/standalone`;
+export const CODEX_DAEMON_PACKAGE_REL = `${CODEX_DIR}/packages/app-server-daemon`;
 
-// 起動中の Codex が補助コマンド（apply_patch など）を置く一時フォルダ（tmp/arg0/codex-arg0XXXXXX）。
-// 各フォルダ内の .lock を、そのフォルダを使うセッションが排他ロックで保持する。
-export const CODEX_ARG0_TEMP_REL = `${CODEX_DIR}/tmp/arg0`;
-// プラグイン同期の作業領域（.tmp/plugins-backup-XXXXXX・plugins-clone-XXXXXX）と、同期中に保持されるロック。
+// 起動中の Codex が補助コマンド（apply_patch など）を置く一時フォルダ（tmp/arg0-<OS>/codex-arg0XXXXXX と
+// tmp/arg0/codex-arg0XXXXXX）の親。
+export const CODEX_TMP_REL = `${CODEX_DIR}/tmp`;
+// プラグイン同期の作業領域（.tmp/plugins-backup-XXXXXX・plugins-clone-XXXXXX）。
 export const CODEX_PLUGINS_SYNC_TEMP_REL = `${CODEX_DIR}/.tmp`;
-export const CODEX_PLUGINS_SYNC_LOCK_REL = `${CODEX_PLUGINS_SYNC_TEMP_REL}/plugins.sync.lock`;
 // Windows サンドボックス用にコピーされた実行ファイル（codex-command-runner-<version>.exe / codex.exe）。
 export const CODEX_SANDBOX_BIN_REL = `${CODEX_DIR}/.sandbox-bin`;
 // Windows サンドボックスの日別ログ（sandbox.YYYY-MM-DD.log）は .sandbox と ~/.codex 直下に出力される。
@@ -157,14 +156,65 @@ export const CODEX_SESSION_PROJECTS_CLEANUP_KEY = 'session-projects';
 // config.toml の [projects.'<path>'] をパスごとに消す候補。
 export const CODEX_PROJECT_RECORDS_CLEANUP_KEY = 'project-records';
 
-// クリーンアップ候補（~/.codex 配下）。対象は履歴／キャッシュ／一時ファイル／ログ／セッションと、
-// スタンドアロン版・サンドボックス用の旧バージョン実体のみ。
-// config.toml / auth.json / hooks.json / agents / skills（.system を含む）/ plugins / rules /
-// memories / AGENTS.md（設定・資産）は対象外。*.sqlite はファイルとしては消さず、スレッド単位の候補
-// （CODEX_SESSIONS_CLEANUP_KEY など）だけが該当スレッドの行を消す。
-// tmp / .tmp / .sandbox / .sandbox-bin はディレクトリごとには扱わず、使用中でないと判定できる
-// 子要素だけを特別候補（CODEX_RESOLVED_CLEANUP_KEYS）として扱う。.tmp の同梱マーケットプレイス展開先、
-// .sandbox のセットアップ状態（setup_marker.json / deny_read_acl_state.json）、.sandbox-secrets は対象外。
+// 条件に合う子要素だけを扱う特別候補のキー（子要素は候補ごとのリゾルバで特定する）。
+// - attachments: attachments の <UUID> フォルダと、貼り付けた文章の一覧（pasted-text-attachments.json）。
+// - voice-history: デスクトップ版の音声入力の録音（dictation-history）と、文字にした内容（transcription-history.jsonl）。
+// - usage-counts: スラッシュコマンドとメンションを使った回数。
+// - run-records: デスクトップ版が起動した処理の記録（process_manager と node_repl）。
+// - thread-leftovers: セッションのファイルが無いスレッドの、図表・フックの出力・ロックなど。
+// - tmp-arg0: tmp/arg0 と tmp/arg0-<OS> の codex-arg0XXXXXX のうち、中の .lock が保持されていないもの。
+// - plugins-sync-temp: .tmp の plugins-backup-XXXXXX / plugins-clone-XXXXXX のうち、同期ロックが
+//   保持されておらず 10 分以上更新されていないもの。
+// - curated-plugins: 公式マーケットプレイスの複製（.tmp/plugins）と、その版の記録（.tmp/plugins.sha）。
+// - package-install-temp: Codex 本体の導入の途中で残ったもの（packages の releases/.staging.* と .retired.*、
+//   切り替えの記録の書きかけ、OS の一時フォルダの codex-install-*）。
+// - plugin-install-temp: プラグインとマーケットプレイスの導入の途中で残ったもの。
+// - clipboard-temp: OS の一時フォルダの codex-clipboard-*。
+// - global-state-temp: .codex-global-state.json の書きかけ。
+// - sandbox-cwd: .sandbox/cwd のリンク（リンク自体だけを外す）。
+// - daemon-logs: app-server-daemon の *.stderr.log と、その前回分。
+// - sandbox-logs（Windows のみ）: ファイル名の日付（UTC）が 30 日以上前の sandbox.YYYY-MM-DD.log と、
+//   セットアップごとの sandbox-<16 進>.log。
+// - db-backups: 壊れた DB を作り直すときに Codex が退避した sqlite-<秒>-<連番>。
+// - sandbox-bin-old（Windows のみ）: 最新以外の codex-command-runner と、10 分以上更新されていない
+//   codex.exe のうち、書き込みで開ける（実行中でない）もの。
+// - standalone-old-releases / daemon-old-releases: 使用中・切り替え予定・最新のどれでもないバージョン。
+// - runtime-old-releases: ~/.cache/codex-runtimes の <名前>.previous-<UUID>。
+export const CODEX_RESOLVED_CLEANUP_KEYS = {
+    ATTACHMENTS: 'attachments',
+    VOICE_HISTORY: 'voice-history',
+    USAGE_COUNTS: 'usage-counts',
+    RUN_RECORDS: 'run-records',
+    THREAD_LEFTOVERS: 'thread-leftovers',
+    ARG0_TEMP: 'tmp-arg0',
+    PLUGINS_SYNC_TEMP: 'plugins-sync-temp',
+    CURATED_PLUGINS: 'curated-plugins',
+    PACKAGE_INSTALL_TEMP: 'package-install-temp',
+    PLUGIN_INSTALL_TEMP: 'plugin-install-temp',
+    CLIPBOARD_TEMP: 'clipboard-temp',
+    GLOBAL_STATE_TEMP: 'global-state-temp',
+    SANDBOX_CWD: 'sandbox-cwd',
+    DAEMON_LOGS: 'daemon-logs',
+    SANDBOX_LOGS: 'sandbox-logs',
+    DB_BACKUPS: 'db-backups',
+    SANDBOX_BIN_OLD: 'sandbox-bin-old',
+    STANDALONE_OLD_RELEASES: 'standalone-old-releases',
+    DAEMON_OLD_RELEASES: 'daemon-old-releases',
+    RUNTIME_OLD_RELEASES: 'runtime-old-releases',
+} as const;
+
+// クリーンアップ候補。対象はセッション・履歴・キャッシュ・一時ファイル・ログと、更新で残った旧バージョン、
+// DB の空き領域。場所は ~/.codex からの相対パスで、その外のものは ~/ か OS の一時フォルダから書く。
+// 次のものは対象外。
+// - 設定と認証: config.toml / auth.json / hooks.json / rules / AGENTS.md / .sandbox-secrets
+// - 利用者の資産: agents / skills（.system を含む）/ plugins の導入済みのもの（cache と .plugin-appserver）/ memories
+// - 導入済みの部品: vendor_imports の取得済みのスキル / .tmp/bundled-marketplaces / .tmp/marketplaces の取得済みのもの /
+//   ~/.cache/codex-runtimes の codex-primary-runtime
+// - サンドボックスのセットアップの状態: .sandbox の setup_marker.json と deny_read_acl_state.json
+// - デスクトップ版の設定と自動化を持つもの: .codex-global-state.sqlite / .codex-global-state.json とその控え /
+//   sqlite/codex.db / sqlite/codex-dev.db
+// CLI の DB（*.sqlite）はファイルとしては消さず、セッションの候補（CODEX_SESSIONS_CLEANUP_KEY など）が該当スレッドの
+// 行を消し、空き領域の候補が詰め直す。
 // デフォルトはすべてチェック OFF（ユーザーが明示的に選択する）。
 export const CLEANUP_CANDIDATES: CleanupCandidateSpec[] = [
     { key: CODEX_SESSIONS_CLEANUP_KEY, defaultChecked: false, expandable: true, childKind: 'dir' },
@@ -180,6 +230,7 @@ export const CLEANUP_CANDIDATES: CleanupCandidateSpec[] = [
         defaultChecked: false,
         expandable: true,
         childKind: 'dir',
+        location: 'sessions, archived_sessions',
         confirmWarningKey: 'codex.cleanup.confirmWarning.sessionProjects',
     },
     {
@@ -187,46 +238,160 @@ export const CLEANUP_CANDIDATES: CleanupCandidateSpec[] = [
         defaultChecked: false,
         expandable: true,
         childKind: 'dir',
+        location: 'config.toml',
         confirmWarningKey: 'codex.cleanup.confirmWarning.projectRecords',
-        editsFileOnly: true,
     },
     { key: 'history', defaultChecked: false, kind: 'file', path: 'history.jsonl' },
-    { key: 'shell-snapshots', defaultChecked: false, path: 'shell_snapshots' },
-    { key: 'cache', defaultChecked: false },
-    { key: 'generated-images', defaultChecked: false, path: 'generated_images' },
-    { key: 'tmp-arg0', defaultChecked: false, expandable: true, childKind: 'dir' },
-    { key: 'plugins-sync-temp', defaultChecked: false, expandable: true, childKind: 'dir' },
-    { key: 'log', defaultChecked: false },
-    { key: 'sandbox-logs', defaultChecked: false, expandable: true, childKind: 'file' },
-    { key: 'models-cache', defaultChecked: false, kind: 'file', path: 'models_cache.json' },
     { key: 'session-index', defaultChecked: false, kind: 'file', path: 'session_index.jsonl' },
-    { key: 'sandbox-bin-old', defaultChecked: false, expandable: true, childKind: 'file' },
+    { key: 'shell-snapshots', defaultChecked: false, path: 'shell_snapshots' },
+    { key: 'generated-images', defaultChecked: false, path: 'generated_images' },
+    { key: CODEX_RESOLVED_CLEANUP_KEYS.ATTACHMENTS, defaultChecked: false, expandable: true, childKind: 'dir' },
     {
-        key: 'standalone-old-releases',
+        key: CODEX_RESOLVED_CLEANUP_KEYS.VOICE_HISTORY,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: 'dictation-history, transcription-history.jsonl',
+    },
+    {
+        key: CODEX_RESOLVED_CLEANUP_KEYS.USAGE_COUNTS,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: 'slash_command_usage.json, mention_usage.json',
+    },
+    {
+        key: CODEX_RESOLVED_CLEANUP_KEYS.RUN_RECORDS,
         defaultChecked: false,
         expandable: true,
         childKind: 'dir',
-        path: 'packages/standalone/releases',
+        location: 'process_manager, node_repl',
     },
+    {
+        key: CODEX_RESOLVED_CLEANUP_KEYS.THREAD_LEFTOVERS,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        location:
+            'visualizations, visualization-viewers, tui-*, thread-writer-locks, rollout-migrations, {temp}hook_outputs',
+    },
+    { key: 'cache', defaultChecked: false },
+    { key: 'models-cache', defaultChecked: false, kind: 'file', path: 'models_cache.json' },
+    {
+        key: 'skill-catalog-cache',
+        defaultChecked: false,
+        kind: 'file',
+        path: 'vendor_imports/skills-curated-cache.json',
+    },
+    {
+        key: CODEX_RESOLVED_CLEANUP_KEYS.CURATED_PLUGINS,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        location: '.tmp/plugins, .tmp/plugins.sha',
+    },
+    {
+        key: CODEX_RESOLVED_CLEANUP_KEYS.PLUGINS_SYNC_TEMP,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        location: '.tmp',
+    },
+    {
+        key: CODEX_RESOLVED_CLEANUP_KEYS.PLUGIN_INSTALL_TEMP,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        location: 'plugins, .tmp/marketplaces/.staging',
+    },
+    {
+        key: CODEX_RESOLVED_CLEANUP_KEYS.PACKAGE_INSTALL_TEMP,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        location: 'packages, {temp}codex-install-*',
+    },
+    {
+        key: CODEX_RESOLVED_CLEANUP_KEYS.ARG0_TEMP,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        location: 'tmp/arg0, tmp/arg0-*',
+    },
+    {
+        key: CODEX_RESOLVED_CLEANUP_KEYS.CLIPBOARD_TEMP,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: '{temp}codex-clipboard-*',
+    },
+    {
+        key: CODEX_RESOLVED_CLEANUP_KEYS.GLOBAL_STATE_TEMP,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: '..codex-global-state.json.tmp-*',
+    },
+    {
+        key: CODEX_RESOLVED_CLEANUP_KEYS.SANDBOX_CWD,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        location: '.sandbox/cwd',
+    },
+    { key: 'log', defaultChecked: false },
+    {
+        key: CODEX_RESOLVED_CLEANUP_KEYS.DAEMON_LOGS,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: 'app-server-daemon',
+    },
+    {
+        key: CODEX_RESOLVED_CLEANUP_KEYS.SANDBOX_LOGS,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: '.sandbox, sandbox.*.log',
+    },
+    { key: 'feedback', defaultChecked: false },
+    {
+        key: CODEX_RESOLVED_CLEANUP_KEYS.DB_BACKUPS,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        location: 'db-backups, sqlite/db-backups',
+    },
+    {
+        key: CODEX_RESOLVED_CLEANUP_KEYS.STANDALONE_OLD_RELEASES,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        location: 'packages/standalone/releases',
+    },
+    {
+        key: CODEX_RESOLVED_CLEANUP_KEYS.DAEMON_OLD_RELEASES,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        location: 'packages/app-server-daemon/releases',
+    },
+    {
+        key: CODEX_RESOLVED_CLEANUP_KEYS.RUNTIME_OLD_RELEASES,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        location: '~/.cache/codex-runtimes',
+    },
+    {
+        key: CODEX_RESOLVED_CLEANUP_KEYS.SANDBOX_BIN_OLD,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: '.sandbox-bin',
+    },
+    databaseCompactionCandidate('*.sqlite, sqlite/*.sqlite'),
 ];
-
-// スタンドアロン版の旧バージョン候補のキー。子要素は保護対象（使用中のバージョンなど）を除いたリリース
-// ディレクトリで、候補全体を選んでも releases ディレクトリ自体は残す。
-export const CLEANUP_OLD_RELEASES_KEY = 'standalone-old-releases';
-
-// 使用中でないと判定できる子要素だけを扱う特別候補のキー（子要素は候補ごとのリゾルバで特定する）。
-// - tmp-arg0: tmp/arg0 の codex-arg0XXXXXX のうち、中の .lock が保持されていないもの。
-// - plugins-sync-temp: .tmp の plugins-backup-XXXXXX / plugins-clone-XXXXXX のうち、同期ロックが
-//   保持されておらず 10 分以上更新されていないもの。
-// - sandbox-logs（Windows のみ）: ファイル名の日付（UTC）が 30 日以上前の sandbox.YYYY-MM-DD.log。
-// - sandbox-bin-old（Windows のみ）: 最新以外の codex-command-runner と、10 分以上更新されていない
-//   codex.exe のうち、書き込みで開ける（実行中でない）もの。
-export const CODEX_RESOLVED_CLEANUP_KEYS = {
-    ARG0_TEMP: 'tmp-arg0',
-    PLUGINS_SYNC_TEMP: 'plugins-sync-temp',
-    SANDBOX_LOGS: 'sandbox-logs',
-    SANDBOX_BIN_OLD: 'sandbox-bin-old',
-} as const;
 
 // 「その他のツール」クリーンアップ項目の registry（~/.codex 配下ではないもの）。
 // targetPath / requiresPath はすべて HOME 相対。

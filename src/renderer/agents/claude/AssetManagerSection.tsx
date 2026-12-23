@@ -485,7 +485,7 @@ export const AssetManagerSection: React.FC<Props> = ({ env, onNotify, reloadNonc
     if (loading) {
         return (
             <Paper variant='outlined' sx={{ p: 2, mb: 2 }}>
-                <Typography color='text.secondary'>{t('common.loading')}</Typography>
+                <Typography color='textSecondary'>{t('common.loading')}</Typography>
             </Paper>
         );
     }
@@ -565,11 +565,11 @@ export const AssetManagerSection: React.FC<Props> = ({ env, onNotify, reloadNonc
                         <AssetSearchField value={searchQuery} onChange={setKindSearchQuery} />
 
                         {entries.length === 0 ? (
-                            <Typography color='text.secondary' sx={{ py: 1 }}>
+                            <Typography color='textSecondary' sx={{ py: 1 }}>
                                 {t('claude.assetManager.noEntries')}
                             </Typography>
                         ) : filteredEntries.length === 0 ? (
-                            <Typography color='text.secondary' sx={{ py: 1 }}>
+                            <Typography color='textSecondary' sx={{ py: 1 }}>
                                 {t('common.noSearchResults')}
                             </Typography>
                         ) : (
@@ -721,10 +721,10 @@ export const AssetManagerSection: React.FC<Props> = ({ env, onNotify, reloadNonc
                     {officialLoading ? (
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, py: 2 }}>
                             <CircularProgress size={20} />
-                            <Typography color='text.secondary'>{t('claude.assetManager.repoUpdating')}</Typography>
+                            <Typography color='textSecondary'>{t('claude.assetManager.repoUpdating')}</Typography>
                         </Box>
                     ) : officialEntries.length === 0 ? (
-                        <Typography color='text.secondary' sx={{ py: 1 }}>
+                        <Typography color='textSecondary' sx={{ py: 1 }}>
                             {t('claude.assetManager.noEntries')}
                         </Typography>
                     ) : (

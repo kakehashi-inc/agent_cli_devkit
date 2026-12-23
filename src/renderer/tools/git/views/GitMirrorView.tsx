@@ -241,7 +241,7 @@ const MirrorPanel: React.FC<{ environments: GitToolEnvironment[] }> = ({ environ
                     {tempRoot && (
                         <Typography
                             variant='caption'
-                            color='text.secondary'
+                            color='textSecondary'
                             component='div'
                             sx={{ ml: 4, mt: -0.5, overflowWrap: 'anywhere' }}
                         >
@@ -269,7 +269,7 @@ const MirrorPanel: React.FC<{ environments: GitToolEnvironment[] }> = ({ environ
                 {(run.busy !== null || run.logs.length > 0) && (
                     <Box>
                         {run.logs.map((step, index) => (
-                            <Typography key={`${step}-${index}`} variant='body2' color='text.secondary'>
+                            <Typography key={`${step}-${index}`} variant='body2' color='textSecondary'>
                                 {t(`gitTools.mirror.step.${step}`)}
                             </Typography>
                         ))}

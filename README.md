@@ -13,7 +13,7 @@ Agent CLI DevKit is an Electron desktop tool that manages the development enviro
 - **Claude Code Agent / Skill Manager** — Manage agents, skills, and commands, download and upload them as ZIP files, and import official Anthropic skills.
 - **Claude Code Plugin Manager** — Manage plugins and marketplaces.
 - **Claude Code Settings** — Edit settings, hooks, status lines, external commands, permissions, instructions, output styles, rules, and workflows.
-- **Claude Code Cleanup** — Delete history, caches, temporary files, logs, and per-project data.
+- **Claude Code Cleanup** — Delete history, caches, temporary files, logs, old versions, and per-project data.
 
 **Codex group**
 
@@ -29,7 +29,7 @@ Agent CLI DevKit is an Electron desktop tool that manages the development enviro
 - **Agy CLI Agent / Skill Manager** — Manage custom agents and skills.
 - **Agy CLI Plugin Manager** — Install, uninstall, enable, and disable plugins.
 - **Agy CLI Settings** — Edit settings, hooks, status lines, external commands, permissions, instructions, and rules.
-- **Agy CLI Cleanup** — Delete caches, logs, history, conversation data, per-project data, and old executables.
+- **Agy CLI Cleanup** — Delete caches, logs, history, conversation data, temporary files, per-project data, and old versions.
 
 **Grok group**
 
@@ -37,7 +37,7 @@ Agent CLI DevKit is an Electron desktop tool that manages the development enviro
 - **Grok Agent / Skill Manager** — Manage custom agents, skills, and commands.
 - **Grok Plugin Manager** — Manage plugins and marketplace sources.
 - **Grok Settings** — Edit settings, hooks, status lines, external commands, permissions, instructions, rules, and workflows.
-- **Grok Cleanup** — Delete history, memory, logs, caches, temporary files, per-project data, and old executables.
+- **Grok Cleanup** — Delete history, memory, logs, caches, temporary files, per-project data, and old versions.
 
 **OpenCode group (OpenCode 2)**
 
@@ -45,7 +45,7 @@ Agent CLI DevKit is an Electron desktop tool that manages the development enviro
 - **OpenCode Agent / Skill Manager** — Manage custom agents, skills, and commands.
 - **OpenCode Plugin Manager** — Install, uninstall, enable, and disable plugins.
 - **OpenCode Settings** — Edit settings, external commands, permissions, and instructions.
-- **OpenCode Cleanup** — Delete caches, logs, snapshots, prompt history, session history, and per-project data.
+- **OpenCode Cleanup** — Delete caches, logs, snapshots, input history, plans, temporary files, session history (including OpenCode 1.x), and per-project data.
 
 **pi group (pi coding agent)**
 
@@ -53,7 +53,7 @@ Agent CLI DevKit is an Electron desktop tool that manages the development enviro
 - **pi Agent / Skill Manager** — Manage skills and prompt templates (commands), and see which ones pi does not load.
 - **pi Plugin Manager** — Install, uninstall, enable, and disable pi packages and local extensions, and see which extensions pi does not load.
 - **pi Settings** — Edit settings, external commands (including custom models in models.json), and instructions.
-- **pi Cleanup** — Delete sessions by working folder (asking first for ones that may be in use), project trust records, the temporary package cache, saved model lists, logs, and crash records.
+- **pi Cleanup** — Delete sessions by working folder (asking first for ones that may be in use), project trust records, the temporary package cache, saved model lists, logs, crash records, temporary files, and old versions.
 
 **CLI Update** (opened from the Dashboard or the menu)
 
@@ -68,6 +68,7 @@ Agent CLI DevKit is an Electron desktop tool that manages the development enviro
 - **Branch cleanup (branch)** — Find local branches whose remote branch is gone or that no remote has, see whether each is merged into the remote default branch, and delete the ones you choose.
 - **Commit history (log)** — List commits in a date range by project or as one timeline, filter them, and save them as a CSV file.
 - **Commit** — Commit changes with a message per repository, submodules first and then their parent.
+- **Push** — List the commits that are not on the remote yet, then push the repositories you choose, submodules first and then their parent.
 - **Remote URLs (remote)** — Find the remote and submodule URLs that contain a search string, then enter how to replace them, check each new URL, and replace the ones you choose.
 - **Mirror** — Copy a repository with all its branches and tags to an existing remote or a new GitHub repository (native OS only).
 

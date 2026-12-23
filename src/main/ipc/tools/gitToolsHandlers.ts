@@ -9,6 +9,7 @@ import type {
     GitCommitSelection,
     GitHistoryOptions,
     GitMirrorRequest,
+    GitPushSelection,
     GitRemoteChange,
     GitRepoRef,
     GitResetOptions,
@@ -63,6 +64,8 @@ export function registerGitToolsHandlers(detector: WslDetector, getMainWindow: (
     ipcMain.handle(C.HISTORY_SCAN, (_, request: GitScanRequest<GitHistoryOptions>) => service.scanHistory(request));
     ipcMain.handle(C.COMMIT_SCAN, (_, request: GitScanRequest<GitCommitOptions>) => service.scanCommit(request));
     ipcMain.handle(C.COMMIT_APPLY, (_, request: GitApplyRequest<GitCommitSelection>) => service.applyCommit(request));
+    ipcMain.handle(C.PUSH_SCAN, (_, request: GitScanRequest<NoOptions>) => service.scanPush(request));
+    ipcMain.handle(C.PUSH_APPLY, (_, request: GitApplyRequest<GitPushSelection>) => service.applyPush(request));
     ipcMain.handle(C.REMOTE_SCAN, (_, request: GitScanRequest<NoOptions>) => service.scanRemote(request));
     ipcMain.handle(C.REMOTE_APPLY, (_, request: GitApplyRequest<GitRemoteChange[]>) => service.applyRemote(request));
     ipcMain.handle(C.MIRROR_CHECK_GH, () => service.checkGh());

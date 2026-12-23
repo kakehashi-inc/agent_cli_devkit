@@ -49,7 +49,7 @@ const CountCell: React.FC<{ value: number | null; emptyLabel?: string; emptyTitl
     <TableCell align='right'>
         {value === null ? (
             <Tooltip title={emptyTitle ?? ''} disableHoverListener={!emptyTitle}>
-                <Typography variant='caption' color='text.secondary'>
+                <Typography variant='caption' color='textSecondary'>
                     {emptyLabel}
                 </Typography>
             </Tooltip>
@@ -93,7 +93,7 @@ const StatusRow: React.FC<{ row: GitStatusRow }> = ({ row }) => {
                     <TableCell colSpan={7} sx={{ py: 0, borderBottom: open ? undefined : 'none' }}>
                         <Collapse in={open} unmountOnExit>
                             <Box sx={{ py: 1, pl: 5 }}>
-                                <GitIssueLines issues={row.issues} color='warning.main' />
+                                <GitIssueLines issues={row.issues} color='warning' />
                                 {(row.submoduleDrifts ?? []).map(drift => (
                                     <Typography key={drift.path} variant='body2' sx={{ fontFamily: 'monospace' }}>
                                         {t('gitTools.status.driftLine', {
@@ -171,7 +171,7 @@ const StatusSection: React.FC<GitSectionProps> = ({ environment, registeredRoots
                                     onFilterChange={setHideIdle}
                                 />
                                 {rows.length === 0 && (
-                                    <Typography variant='body2' color='text.secondary' sx={{ mt: 2 }}>
+                                    <Typography variant='body2' color='textSecondary' sx={{ mt: 2 }}>
                                         {t('gitTools.status.allClean')}
                                     </Typography>
                                 )}

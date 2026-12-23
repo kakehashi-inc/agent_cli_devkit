@@ -79,7 +79,7 @@ export const Cleanup: React.FC = () => {
                     <Typography variant='h4' component='h1' sx={{ mb: 1 }}>
                         {t('grok.cleanup.title')}
                     </Typography>
-                    <Typography variant='body2' color='text.secondary'>
+                    <Typography variant='body2' color='textSecondary'>
                         {t('grok.cleanup.description')}
                     </Typography>
                 </Box>

@@ -12,6 +12,7 @@ import type {
     PluginCapabilities,
     SettingsFieldSpec,
 } from '../types';
+import { databaseCompactionCandidate } from '../databaseCompaction';
 
 // ============================================================
 // Grok のパス（すべて HOME 相対、区切りは '/'）
@@ -138,7 +139,8 @@ export const GROK_PLUGIN_CAPABILITIES: PluginCapabilities = {
 // クリーンアップ候補
 // ============================================================
 
-// セッションの候補キー。~/.grok/sessions/<符号化したパス> を、同じパスごとにまとめた子要素にする。
+// セッションの候補キー。新しい保存先（~/.grok/agent-host と ~/.grok/daemon/run/<プロファイル>）と ~/.grok/sessions のセッションを、
+// ワークスペースのパスごとにまとめた子要素にする。
 export const GROK_SESSIONS_CLEANUP_KEY = 'sessions';
 // プロジェクト記録の候補キー。~/.grok/trusted_folders.toml の [folders.<key>] をパスごとにまとめた子要素にする。
 export const GROK_PROJECT_RECORDS_CLEANUP_KEY = 'project-records';
@@ -149,18 +151,66 @@ export const GROK_PROJECT_GRANTS_CLEANUP_KEY = 'project-grants';
 // スコープごとの子要素にする。
 export const GROK_PROJECT_MEMORY_CLEANUP_KEY = 'project-memory';
 
-// クリーンアップ候補（~/.grok 配下と OS の一時フォルダ）。
-// 対象は履歴／メモリ／ログ／診断データ／キャッシュ／旧バイナリ／一時ファイルのみ。
+// 旧バージョンの候補キー。どれも現行版を確実に見分けられるときだけ、現行版以外を子要素にする。
+// - BIN: ~/.grok/bin の grok-<version> 形式のうち最新以外のファイルと、更新時に退避された実行ファイル
+//   （名前に .old か .stale が付くものと、.rollback.bak で終わるもの）。起動用の grok / grok.exe とその参照先は残す。
+// - RUNTIME: ~/.grok/runtime/<sha256> のうち、現行の実行ファイルに埋め込まれていない sha256 のフォルダーと付随物。
+// - DOWNLOADS: ~/.grok/downloads の実行ファイル。bin のリンクの実体は残す。Windows の bin は複製なので、すべてが対象になる。
+// - GIT: Windows の %LOCALAPPDATA%\grok\git/<version> のうち最新以外。
+export const GROK_OLD_VERSION_CLEANUP_KEYS = {
+    BIN: 'bin-old-versions',
+    RUNTIME: 'runtime-old-versions',
+    DOWNLOADS: 'downloads',
+    GIT: 'git-old-versions',
+} as const;
+
+// ~/.grok に Grok のプロセスが残す、名前で見分けるファイルの候補キー。
+// - DAEMON_LOGS: 新しい保存先の daemon-logs の中のログと、daemon-exits の中の終了の記録。
+// - DAEMON_LOCKS: 新しい保存先の daemon-<PID>.sock.lock。
+// - SANDBOX_BLOCKED: ~/.grok 直下の sandbox-blocked.<PID>。
+// - LEGACY_BLOBS: 新しい保存先の blobs.sqlite と付随物。
+// - SERVICE_FILES: バックグラウンドサービスの作業フォルダー・ロック・取得したデータの控えと、~/.grok/process-records。
+// - SEARCH_CORRUPT: ~/.grok/sessions の session_search*.corrupt.*。Grok が退避した、壊れた検索の索引。
+export const GROK_LEFTOVER_CLEANUP_KEYS = {
+    DAEMON_LOGS: 'daemon-logs',
+    DAEMON_LOCKS: 'daemon-locks',
+    SANDBOX_BLOCKED: 'sandbox-blocked',
+    LEGACY_BLOBS: 'legacy-blobs',
+    SERVICE_FILES: 'service-files',
+    SEARCH_CORRUPT: 'search-index-corrupt',
+} as const;
+
+// OS の一時フォルダ（Windows は %TEMP%、Linux・WSL は /tmp と $TMPDIR）直下の、実行ユーザー所有の Grok 一時物だけを
+// 扱う特別候補のキー（子要素は候補ごとのリゾルバで特定する）。
+// - GOAL_SCRATCH: ゴールモードの作業フォルダ grok-goal-<12 桁 hex>。
+// - SNAPSHOT_INDEX: スナップショット用の一時 Git インデックス grok-snapshot-index-<pid>-<ns>-<seq>（.lock を含む）。
+// - VIDEO_FRAMES: 動画フレーム抽出用フォルダ grok-video-<pid>-<ns>。
+// - EDITOR_FILES: 外部エディタ・トランスクリプト表示用の grok-prompt-<uuid>.md / grok-transcript-<uuid>.md|.ansi。
+// - EDIT_FILES: ファイル編集のツールが書き出した grok-edit-*。
+// - GIT_WORK: Git の取得に使う作業フォルダ grok-git-*。
+// - WORKSPACES: 一時的な作業場所 grok-workspace-ephemeral-* と grok-thin-*。
+// - SEARCH_FILES: 検索のツールが書き出した grok-cursor-rg-*。
+// cursor-bash-state-*、cursor-hooks-*、cursorignore-utf8-* は、Cursor が作ったものと見分けられないため対象外。
+export const GROK_TEMP_CLEANUP_KEYS = {
+    GOAL_SCRATCH: 'temp-goal-scratch',
+    SNAPSHOT_INDEX: 'temp-snapshot-index',
+    VIDEO_FRAMES: 'temp-video-frames',
+    EDITOR_FILES: 'temp-editor-files',
+    EDIT_FILES: 'temp-edit-files',
+    GIT_WORK: 'temp-git-work',
+    WORKSPACES: 'temp-workspaces',
+    SEARCH_FILES: 'temp-search-files',
+} as const;
+
+// クリーンアップ候補（~/.grok 配下、%LOCALAPPDATA%\grok と OS の一時フォルダ）。
+// 対象は履歴／メモリ／ログ／診断データ／キャッシュ／旧バージョンの実行ファイル／一時ファイルのみ。
 // 次は設定・資産・実行中の作業領域のため対象外:
-// config.toml / config-disabled-mcp.toml / auth.json / settings.json / agents / skills / hooks /
+// config.toml / config-disabled-mcp.toml / auth.json / settings.json / agents / skills / hooks / hooks-paths /
 // rules / personas / roles / commands / workflows / plugins / installed-plugins / plugin-data /
-// bundled（Grok が管理する同梱資産）/ worktrees / worktree_pool / worktrees.db（セッションの
-// git ワークツリー）/ downloads（Linux・macOS では bin/grok の実体を置く）/ upload_queue /
-// 各種状態ファイル（version.json / agent_id / active_sessions.json / *.lock など）。
-// 'bin-old-versions' は ~/.grok/bin 配下の旧バージョンバイナリ（grok-<version>）と、Windows の
-// 更新時に退避された実行ファイル（grok.exe.old など *.old）だけを対象とする特別候補
-// （現行バージョンと起動用の grok / grok.exe は除外して保護する）。
-// 'temp-*' は OS の一時フォルダ直下に Grok が作る一時ファイル・フォルダの特別候補（GROK_TEMP_CLEANUP_KEYS）。
+// bundled・bundles・managed-skills（Grok が管理する同梱資産）/ worktrees / worktree_pool / worktrees.db の行
+// （セッションの git ワークツリー）/ upload_queue / 現行版の実行ファイルと実行環境 /
+// 各種状態ファイル（version.json / agent_id / active_sessions.json / ~/.grok 直下の *.lock など）。
+// location は ~/.grok からの相対パスで書き、別の場所だけを ~/ か {temp} から始める。
 // sessions、プロジェクト記録、プロジェクト別の許可の子要素はワークスペースのパスごと、プロジェクトメモリの子要素は
 // スコープごとの行にする。
 // デフォルトはすべてチェック OFF（ユーザーが明示的に選択する）。
@@ -170,6 +220,7 @@ export const CLEANUP_CANDIDATES: CleanupCandidateSpec[] = [
         defaultChecked: false,
         expandable: true,
         childKind: 'dir',
+        location: 'agent-host, daemon/run, sessions',
         confirmWarningKey: 'grok.cleanup.confirmWarning.sessions',
     },
     {
@@ -177,14 +228,15 @@ export const CLEANUP_CANDIDATES: CleanupCandidateSpec[] = [
         defaultChecked: false,
         expandable: true,
         childKind: 'file',
+        location: 'trusted_folders.toml',
         confirmWarningKey: 'grok.cleanup.confirmWarning.projectRecords',
-        editsFileOnly: true,
     },
     {
         key: GROK_PROJECT_GRANTS_CLEANUP_KEY,
         defaultChecked: false,
         expandable: true,
         childKind: 'file',
+        location: 'sessions/*/permission*.toml, sandbox_grants.toml',
         confirmWarningKey: 'grok.cleanup.confirmWarning.projectGrants',
     },
     {
@@ -192,11 +244,25 @@ export const CLEANUP_CANDIDATES: CleanupCandidateSpec[] = [
         defaultChecked: false,
         expandable: true,
         childKind: 'dir',
+        location: 'memory-v2/workspaces',
         confirmWarningKey: 'grok.cleanup.confirmWarning.projectMemory',
     },
+    { key: 'memory-v2', defaultChecked: false },
+    { key: 'memory', defaultChecked: false },
+    { key: 'plans', defaultChecked: false },
+    { key: 'dashboard', defaultChecked: false },
+    { key: 'last-copy', defaultChecked: false, kind: 'file', path: 'last-copy.txt' },
+    { key: 'ai-tracking', defaultChecked: false },
     { key: 'sandbox-events', defaultChecked: false, kind: 'file', path: 'sessions/sandbox-events.jsonl' },
     { key: 'logs', defaultChecked: false },
     { key: 'debug', defaultChecked: false },
+    {
+        key: GROK_LEFTOVER_CLEANUP_KEYS.DAEMON_LOGS,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: 'agent-host/daemon-logs, agent-host/daemon-exits, daemon/run',
+    },
     { key: 'leader-log', defaultChecked: false, kind: 'file', path: 'leader.log' },
     { key: 'leader-log-rotated', defaultChecked: false, kind: 'file', path: 'leader.log.1' },
     { key: 'memtrace', defaultChecked: false },
@@ -204,39 +270,129 @@ export const CLEANUP_CANDIDATES: CleanupCandidateSpec[] = [
     { key: 'trace-exports', defaultChecked: false },
     { key: 'marketplace-cache', defaultChecked: false },
     { key: 'docs', defaultChecked: false },
-    { key: 'memory', defaultChecked: false },
-    { key: 'memory-v2', defaultChecked: false },
-    { key: 'plans', defaultChecked: false },
-    { key: 'bin-old-versions', defaultChecked: false, expandable: true, childKind: 'file', path: 'bin' },
-    { key: 'temp-goal-scratch', defaultChecked: false, expandable: true, childKind: 'dir' },
-    { key: 'temp-snapshot-index', defaultChecked: false, expandable: true, childKind: 'file' },
-    { key: 'temp-video-frames', defaultChecked: false, expandable: true, childKind: 'dir' },
-    { key: 'temp-editor-files', defaultChecked: false, expandable: true, childKind: 'file' },
+    { key: 'indexes', defaultChecked: false },
+    { key: 'vendor', defaultChecked: false },
+    {
+        key: GROK_LEFTOVER_CLEANUP_KEYS.SEARCH_CORRUPT,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: 'sessions/session_search*.corrupt.*',
+    },
+    {
+        key: GROK_LEFTOVER_CLEANUP_KEYS.LEGACY_BLOBS,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: 'agent-host/blobs.sqlite, daemon/run',
+    },
+    {
+        key: GROK_LEFTOVER_CLEANUP_KEYS.DAEMON_LOCKS,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: 'agent-host/daemon-*.sock.lock, daemon/run',
+    },
+    {
+        key: GROK_LEFTOVER_CLEANUP_KEYS.SERVICE_FILES,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: 'agent-host, daemon/run, process-records',
+    },
+    {
+        key: GROK_LEFTOVER_CLEANUP_KEYS.SANDBOX_BLOCKED,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: 'sandbox-blocked.*',
+    },
+    {
+        key: 'active-sessions-corrupt',
+        defaultChecked: false,
+        kind: 'file',
+        path: 'active_sessions.json.corrupt',
+    },
+    {
+        key: GROK_OLD_VERSION_CLEANUP_KEYS.BIN,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        path: 'bin',
+    },
+    {
+        key: GROK_OLD_VERSION_CLEANUP_KEYS.RUNTIME,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        location: 'runtime',
+    },
+    { key: GROK_OLD_VERSION_CLEANUP_KEYS.DOWNLOADS, defaultChecked: false, expandable: true, childKind: 'file' },
+    {
+        key: GROK_OLD_VERSION_CLEANUP_KEYS.GIT,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        location: '~/AppData/Local/grok/git',
+    },
+    {
+        key: GROK_TEMP_CLEANUP_KEYS.GOAL_SCRATCH,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        location: '{temp}grok-goal-*',
+    },
+    {
+        key: GROK_TEMP_CLEANUP_KEYS.SNAPSHOT_INDEX,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: '{temp}grok-snapshot-index-*',
+    },
+    {
+        key: GROK_TEMP_CLEANUP_KEYS.VIDEO_FRAMES,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        location: '{temp}grok-video-*',
+    },
+    {
+        key: GROK_TEMP_CLEANUP_KEYS.EDITOR_FILES,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: '{temp}grok-prompt-*, grok-transcript-*',
+    },
+    {
+        key: GROK_TEMP_CLEANUP_KEYS.EDIT_FILES,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: '{temp}grok-edit-*',
+    },
+    {
+        key: GROK_TEMP_CLEANUP_KEYS.GIT_WORK,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        location: '{temp}grok-git-*',
+    },
+    {
+        key: GROK_TEMP_CLEANUP_KEYS.WORKSPACES,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        location: '{temp}grok-workspace-ephemeral-*, grok-thin-*',
+    },
+    {
+        key: GROK_TEMP_CLEANUP_KEYS.SEARCH_FILES,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: '{temp}grok-cursor-rg-*',
+    },
+    databaseCompactionCandidate('agent-host, daemon/run, sessions, worktrees.db'),
 ];
-
-// bin 旧バイナリ候補のキー。子要素は grok-<version> 形式のうち最新以外のファイルで、候補のサイズ・件数は
-// その合計とする。
-export const CLEANUP_BIN_OLD_KEY = 'bin-old-versions';
-
-// OS の一時フォルダ（Windows は %TEMP%、Linux・WSL は /tmp と $TMPDIR）直下の、名前が完全に一致する
-// 実行ユーザー所有の Grok 一時物だけを扱う特別候補のキー（子要素は候補ごとのリゾルバで特定する）。
-// - temp-goal-scratch: ゴールモードの作業フォルダ grok-goal-<12 桁 hex>。セッションに保存されたゴールの状態
-//   （sessions/*/*/goal/state.json の verifier_id と status）と照合し、完了・予算上限で終了したゴールと
-//   対応するゴールが無いものは 1 時間以上、それ以外は 7 日以上更新されていないもの。
-// - temp-snapshot-index: スナップショット用の一時 Git インデックス grok-snapshot-index-<pid>-<ns>-<seq>
-//   （.lock を含む）のうち、名前の作成時刻と更新日時がともに 24 時間以上前のもの。
-// - temp-video-frames: 動画フレーム抽出用フォルダ grok-video-<pid>-<ns> のうち、同じく 24 時間以上前のもの。
-// - temp-editor-files: 外部エディタ・トランスクリプト表示用の grok-prompt-<uuid>.md /
-//   grok-transcript-<uuid>.md|.ansi のうち、7 日以上更新されていないもの。
-export const GROK_TEMP_CLEANUP_KEYS = {
-    GOAL_SCRATCH: 'temp-goal-scratch',
-    SNAPSHOT_INDEX: 'temp-snapshot-index',
-    VIDEO_FRAMES: 'temp-video-frames',
-    EDITOR_FILES: 'temp-editor-files',
-} as const;
-
-// ゴールの状態ファイル（GROK_HOME の sessions/<作業フォルダ>/<セッション>/ 配下）
-export const GROK_GOAL_STATE_SUFFIX = ['goal', 'state.json'];
 
 // 「その他のツール」クリーンアップ項目の registry（~/.grok 配下ではないもの）。
 // targetPath / requiresPath はすべて HOME 相対。

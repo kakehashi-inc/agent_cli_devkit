@@ -31,7 +31,6 @@ import { loadThreadLayout, type CodexCleanupContext, type ThreadLayout, type Wal
 
 // sessions の日付の階層の深さ（年、月、日）。
 const DATE_NODE_DEPTH = 3;
-// node:sqlite を読み込めない環境で、セッションの行に添える注記。
 // 日付の表示の削除の注意文。状態 DB を扱えない環境では DB の行に触れない。
 const SESSIONS_CONFIRM_WARNING = 'codex.cleanup.confirmWarning.sessions';
 const SESSIONS_NO_DB_CONFIRM_WARNING = 'codex.cleanup.confirmWarning.sessionsNoDb';

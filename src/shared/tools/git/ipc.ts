@@ -18,6 +18,9 @@ import type {
     GitProgress,
     GitPullOutcome,
     GitPullPlan,
+    GitPushOutcome,
+    GitPushProject,
+    GitPushSelection,
     GitRemoteChange,
     GitRemoteOutcome,
     GitRemoteRepo,
@@ -66,6 +69,10 @@ export interface GitToolsIpcApi {
     commit: {
         scan(request: GitScanRequest<GitCommitOptions>): Promise<GitScanResult<GitCommitProject>>;
         apply(request: GitApplyRequest<GitCommitSelection>): Promise<GitApplyResult<GitCommitOutcome>>;
+    };
+    push: {
+        scan(request: GitScanRequest<Record<string, never>>): Promise<GitScanResult<GitPushProject>>;
+        apply(request: GitApplyRequest<GitPushSelection>): Promise<GitApplyResult<GitPushOutcome>>;
     };
     remote: {
         scan(request: GitScanRequest<Record<string, never>>): Promise<GitScanResult<GitRemoteRepo>>;

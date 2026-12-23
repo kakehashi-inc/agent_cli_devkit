@@ -13,7 +13,14 @@ import type {
     GitUrlReplaceRule,
 } from '@shared/tools/git/types';
 import { isValidRemoteUrl, replaceRemoteUrl } from '@shared/tools/git/remoteUrl';
-import { DiscoveryNotice, GitConfirmDialog, GitIssueLines, GitStatusChip, SummaryChips } from '../components/GitParts';
+import {
+    DiscoveryNotice,
+    GitConfirmDialog,
+    GitIssueLines,
+    GitStatusChip,
+    SummaryChips,
+    type GitTextColor,
+} from '../components/GitParts';
 import {
     OutcomeTable,
     RepoPlanTable,
@@ -78,7 +85,7 @@ function remoteRows(repos: GitRemoteRepo[], search: string, replacement: Replace
 }
 
 /** URL の表示。 */
-const UrlText: React.FC<{ url: string; color?: string }> = ({ url, color = 'text.primary' }) => (
+const UrlText: React.FC<{ url: string; color?: GitTextColor }> = ({ url, color = 'textPrimary' }) => (
     <Typography variant='body2' color={color} sx={{ fontFamily: 'monospace', overflowWrap: 'anywhere' }}>
         {url}
     </Typography>
@@ -183,7 +190,7 @@ const ReplaceSection: React.FC<GitSectionProps> = ({ environment, registeredRoot
                 header: t('gitTools.remote.colFrom'),
                 render: item => {
                     const change = changeOf(item);
-                    return change ? <UrlText url={change.from} color='text.secondary' /> : null;
+                    return change ? <UrlText url={change.from} color='textSecondary' /> : null;
                 },
             },
             {
@@ -203,11 +210,11 @@ const ReplaceSection: React.FC<GitSectionProps> = ({ environment, registeredRoot
             header: t('gitTools.col.reason'),
             render: row =>
                 row.change?.to && !row.valid ? (
-                    <Typography variant='body2' color='error.main'>
+                    <Typography variant='body2' color='error'>
                         {t('gitTools.remote.invalidPreview')}
                     </Typography>
                 ) : (
-                    <GitIssueLines issues={row.issues} color='error.main' />
+                    <GitIssueLines issues={row.issues} color='error' />
                 ),
         },
     ];
@@ -227,9 +234,7 @@ const ReplaceSection: React.FC<GitSectionProps> = ({ environment, registeredRoot
             key: 'reason',
             header: t('gitTools.col.reason'),
             render: item =>
-                item.issue ? (
-                    <GitIssueLines issues={[item.issue]} color={item.ok ? 'warning.main' : 'error.main'} />
-                ) : null,
+                item.issue ? <GitIssueLines issues={[item.issue]} color={item.ok ? 'warning' : 'error'} /> : null,
         },
     ];
 
@@ -292,7 +297,7 @@ const ReplaceSection: React.FC<GitSectionProps> = ({ environment, registeredRoot
                         {outcome && (
                             <Box sx={{ mb: 2 }}>
                                 {outcome.cancelled && (
-                                    <Typography variant='body2' color='warning.main'>
+                                    <Typography variant='body2' color='warning'>
                                         {t('gitTools.common.stoppedNotice')}
                                     </Typography>
                                 )}
@@ -344,7 +349,7 @@ const ReplaceSection: React.FC<GitSectionProps> = ({ environment, registeredRoot
                                     />
                                 )}
                                 {result.items.length > 0 && rows.length === 0 && (
-                                    <Typography variant='body2' color='text.secondary' sx={{ mt: 2 }}>
+                                    <Typography variant='body2' color='textSecondary' sx={{ mt: 2 }}>
                                         {t('gitTools.remote.noMatches')}
                                     </Typography>
                                 )}

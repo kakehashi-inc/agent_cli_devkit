@@ -1,6 +1,7 @@
 import {
     AccountTree as BranchCleanupIcon,
     CloudDownload as PullIcon,
+    CloudUpload as PushIcon,
     Commit as CommitIcon,
     ContentCopy as MirrorIcon,
     FactCheck as StatusIcon,
@@ -15,6 +16,7 @@ import { GitCommitView } from './views/GitCommitView';
 import { GitHistoryView } from './views/GitHistoryView';
 import { GitMirrorView } from './views/GitMirrorView';
 import { GitPullView } from './views/GitPullView';
+import { GitPushView } from './views/GitPushView';
 import { GitRemoteView } from './views/GitRemoteView';
 import { GitResetView } from './views/GitResetView';
 import { GitStatusView } from './views/GitStatusView';
@@ -78,6 +80,15 @@ export const gitToolGroup: ToolGroup = {
             Icon: CommitIcon,
             color: '#2a9d9d',
             element: <GitCommitView />,
+        },
+        {
+            path: '/tools/git/push',
+            titleKey: 'gitTools.push.title',
+            navKey: 'gitTools.nav.push',
+            descKey: 'gitTools.nav.pushDesc',
+            Icon: PushIcon,
+            color: '#6b8e23',
+            element: <GitPushView />,
         },
         {
             path: '/tools/git/remote',

@@ -46,7 +46,7 @@ export const FeatureCardGrid: React.FC<{ features: AgentFeature[] }> = ({ featur
                                     <Typography variant='h6' sx={{ mb: 0.25, lineHeight: 1.3 }}>
                                         {t(feature.navKey)}
                                     </Typography>
-                                    <Typography variant='body2' color='text.secondary'>
+                                    <Typography variant='body2' color='textSecondary'>
                                         {t(feature.descKey)}
                                     </Typography>
                                 </Box>

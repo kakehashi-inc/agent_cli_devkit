@@ -211,10 +211,10 @@ export const ClaudeDesktopManager: React.FC = () => {
             </Box>
 
             <Paper sx={{ p: 2, mb: 3 }}>
-                <Typography variant='body2' color='text.secondary' sx={{ mb: 1 }}>
+                <Typography variant='body2' color='textSecondary' sx={{ mb: 1 }}>
                     {t('claude.claudeDesktop.standardConfigPath')}: {info.configPath}
                 </Typography>
-                <Typography variant='body2' color='text.secondary'>
+                <Typography variant='body2' color='textSecondary'>
                     {t('claude.claudeDesktop.disabledConfigPath')}: {info.disabledConfigPath}
                 </Typography>
             </Paper>
@@ -226,7 +226,7 @@ export const ClaudeDesktopManager: React.FC = () => {
                 <Typography variant='h6' sx={{ mb: 2 }}>
                     {t('claude.claudeDesktop.enabledServers')}
                     {enabledServers.length > 0 && (
-                        <Typography variant='caption' color='text.secondary' sx={{ ml: 2 }}>
+                        <Typography variant='caption' color='textSecondary' sx={{ ml: 2 }}>
                             ({t('claude.claudeDesktop.dragToReorder')})
                         </Typography>
                     )}
@@ -323,7 +323,7 @@ export const ClaudeDesktopManager: React.FC = () => {
                 <Typography variant='h6' sx={{ mb: 2 }}>
                     {t('claude.claudeDesktop.disabledServers')}
                     {disabledServers.length > 0 && (
-                        <Typography variant='caption' color='text.secondary' sx={{ ml: 2 }}>
+                        <Typography variant='caption' color='textSecondary' sx={{ ml: 2 }}>
                             ({t('claude.claudeDesktop.dragToReorder')})
                         </Typography>
                     )}

@@ -198,7 +198,7 @@ const CommitSection: React.FC<GitSectionProps> = ({ environment, registeredRoots
             header: t('gitTools.commit.colStaged'),
             align: 'right',
             render: ({ target }) => (
-                <CountValue value={changeCount(target, target.counts.staged)} color='text.primary' />
+                <CountValue value={changeCount(target, target.counts.staged)} color='textPrimary' />
             ),
         },
         {
@@ -206,7 +206,7 @@ const CommitSection: React.FC<GitSectionProps> = ({ environment, registeredRoots
             header: t('gitTools.commit.colUnstaged'),
             align: 'right',
             render: ({ target }) => (
-                <CountValue value={changeCount(target, target.counts.unstaged)} color='text.primary' />
+                <CountValue value={changeCount(target, target.counts.unstaged)} color='textPrimary' />
             ),
         },
         {
@@ -214,7 +214,7 @@ const CommitSection: React.FC<GitSectionProps> = ({ environment, registeredRoots
             header: t('gitTools.commit.colUntracked'),
             align: 'right',
             render: ({ target }) => (
-                <CountValue value={changeCount(target, target.counts.untracked)} color='text.primary' />
+                <CountValue value={changeCount(target, target.counts.untracked)} color='textPrimary' />
             ),
         },
         {
@@ -225,17 +225,14 @@ const CommitSection: React.FC<GitSectionProps> = ({ environment, registeredRoots
                 const hasChildChanges = project.targets.some(item => item.subPath !== null && item.kind === 'changes');
                 return (
                     <>
-                        <GitIssueLines
-                            issues={target.issues}
-                            color={target.kind === 'error' ? 'error.main' : 'warning.main'}
-                        />
+                        <GitIssueLines issues={target.issues} color={target.kind === 'error' ? 'error' : 'warning'} />
                         {target.kind === 'clean' && selectable && (
-                            <Typography variant='body2' color='info.main'>
+                            <Typography variant='body2' color='info'>
                                 {t('gitTools.commit.refUpdateNote')}
                             </Typography>
                         )}
                         {target.kind === 'clean' && !selectable && hasChildChanges && (
-                            <Typography variant='body2' color='text.secondary'>
+                            <Typography variant='body2' color='textSecondary'>
                                 {t('gitTools.commit.refUpdateHint')}
                             </Typography>
                         )}
@@ -260,7 +257,7 @@ const CommitSection: React.FC<GitSectionProps> = ({ environment, registeredRoots
             header: t('gitTools.commit.colChanges'),
             align: 'right',
             render: item => (
-                <CountValue value={item.status === 'committed' ? item.changes : null} color='text.primary' />
+                <CountValue value={item.status === 'committed' ? item.changes : null} color='textPrimary' />
             ),
         },
         {
@@ -277,7 +274,7 @@ const CommitSection: React.FC<GitSectionProps> = ({ environment, registeredRoots
             key: 'reason',
             header: t('gitTools.col.reason'),
             render: item => (
-                <GitIssueLines issues={item.issues} color={item.status === 'error' ? 'error.main' : 'warning.main'} />
+                <GitIssueLines issues={item.issues} color={item.status === 'error' ? 'error' : 'warning'} />
             ),
         },
     ];
@@ -308,7 +305,7 @@ const CommitSection: React.FC<GitSectionProps> = ({ environment, registeredRoots
                         {outcome && (
                             <Box sx={{ mb: 2 }}>
                                 {outcome.cancelled && (
-                                    <Typography variant='body2' color='warning.main'>
+                                    <Typography variant='body2' color='warning'>
                                         {t('gitTools.common.stoppedNotice')}
                                     </Typography>
                                 )}
@@ -353,7 +350,7 @@ const CommitSection: React.FC<GitSectionProps> = ({ environment, registeredRoots
                                     />
                                 )}
                                 {result.items.length > 0 && shown.length === 0 && (
-                                    <Typography variant='body2' color='text.secondary' sx={{ mt: 2 }}>
+                                    <Typography variant='body2' color='textSecondary' sx={{ mt: 2 }}>
                                         {t('gitTools.commit.noneFound')}
                                     </Typography>
                                 )}
@@ -433,7 +430,7 @@ const CommitSection: React.FC<GitSectionProps> = ({ environment, registeredRoots
                                                 />
                                                 <Typography
                                                     variant='caption'
-                                                    color={author ? 'text.secondary' : 'warning.main'}
+                                                    color={author ? 'textSecondary' : 'warning'}
                                                 >
                                                     {author
                                                         ? t('gitTools.commit.author', {

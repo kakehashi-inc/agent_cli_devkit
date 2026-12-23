@@ -52,8 +52,7 @@ export default {
         revealInFileManagerError: 'Failed to show the item in the file manager',
         revealUnavailable: 'Windows cannot see this path, so it cannot be opened.',
         wslMissingCommands: 'WSL distribution {{distro}} is missing required commands: {{commands}}',
-        cleanupChildInUse: 'In use (excluded)',
-        cleanupConfirmWhole: 'Everything in the following items will be deleted, except anything in use: {{names}}',
+        cleanupConfirmWhole: 'Everything in the following items will be deleted: {{names}}',
         cleanupChildMayBeInUse: 'May be in use',
         cleanupApprovalTitle: 'Items That May Be in Use',
         cleanupApprovalReason: {

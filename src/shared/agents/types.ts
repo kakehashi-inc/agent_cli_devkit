@@ -119,14 +119,13 @@ export interface CleanupCandidateSpec {
     // データディレクトリ配下の実パス。key と異なる場合に指定
     // （i18n キーにドットを使えないため history.jsonl 等で使用）。
     path?: string;
-    // kind='file' のロックファイル。他から保持されている間は候補に出さず、削除もしない。
-    lockFile?: boolean;
+    // 画面で名前の下に表示する、対象の場所。データディレクトリからの相対パスか、~/ から始まるパスで書く。
+    // 複数の場所は ', ' で並べる。'{temp}' は環境の OS の一時フォルダの書き方に置き換わる。無ければ path か key を表示する。
+    location?: string;
     // 削除の確認に表示する注意文の i18n キー（全キー）。候補全体の選択でも子要素の個別選択でも表示する。
     confirmWarningKey?: string;
     // 候補の行に表示する注記の i18n キー（全キー）。
     noticeKey?: string;
-    // ファイルやフォルダーを消さず、設定ファイルの中の記録だけを編集する候補。
-    editsFileOnly?: boolean;
 }
 
 // クリーンアップ: 子要素に添える状態の表示。値そのものは持たず、種類と件数だけを持つ。
@@ -169,13 +168,11 @@ export interface CleanupChild {
     fileCount: number;
     // 大きさを取得できない子要素（画面にはサイズを表示しない）。
     sizeUnknown?: boolean;
-    // 使用中（またはその可能性がある）ため削除対象から外した子要素。画面では、inUseSessions のある子要素を除いて選択できない。
-    inUse?: boolean;
-    // 子要素の中身と付随する対象のうち、使用中の可能性があるため削除対象から外したものの件数（size / fileCount には含めない）。
+    // 子要素の中身と付随する対象のうち、使用中の可能性があるものの件数。
     inUseParts?: number;
     // 本体が既に無く、付随する一時物だけが残っている子要素。
     orphan?: boolean;
-    // 使用中の可能性があると判定した根拠のセッション（削除時に子要素ごとに問い合わせる）。
+    // 使用中の可能性があると判定した根拠のセッション（あれば、削除時に子要素ごとに問い合わせ、承認されたときだけ削除する）。
     inUseSessions?: CleanupInUseSession[];
     // 下の階層の子要素（階層で展開する子要素だけ）。name は階層をまたいで候補内で一意にする。
     children?: CleanupChild[];
@@ -202,6 +199,8 @@ export interface CleanupInUseSession {
 // クリーンアップ候補ディレクトリ/ファイル
 export interface CleanupCandidate {
     key: string;
+    // 名前の下に表示する、対象の場所。
+    location?: string;
     exists: boolean;
     size: number;
     fileCount: number;
@@ -220,8 +219,6 @@ export interface CleanupCandidate {
     noticeParams?: Record<string, string>;
     // この環境では使えない候補。行と注記を表示し、選択できない。
     blocked?: boolean;
-    // ファイルやフォルダーを消さず、設定ファイルの中の記録だけを編集する候補。
-    editsFileOnly?: boolean;
     // 候補自体の種類。'file' は単一のファイルを消す候補。
     kind?: 'dir' | 'file';
 }
@@ -268,6 +265,8 @@ export interface OtherCleanupItem {
 // 実行時の各項目の状態
 export interface OtherCleanupItemStatus {
     key: string;
+    // 名前の下に表示する、対象の場所。
+    location: string;
     available: boolean;
     metricKind: OtherCleanupMetricKind;
     metricValue: number; // size=バイト, count=件数

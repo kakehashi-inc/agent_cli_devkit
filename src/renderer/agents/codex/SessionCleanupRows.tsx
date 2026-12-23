@@ -15,7 +15,7 @@ import { KeyboardArrowDown as ExpandIcon, KeyboardArrowRight as CollapseIcon } f
 import type { CleanupChild } from '@shared/agents/codex/types';
 import { formatBytes, formatCount, formatDateTime } from '../../utils/format';
 import { WRAPPING_CHIP_SX } from '../../utils/wrappingChip';
-import { CleanupChildName } from '../../components/agent/CleanupDeleteDialogs';
+import { CleanupChildName, flattenChildren } from '../../components/agent/CleanupDeleteDialogs';
 
 /** セッションの表示の切り替え。 */
 export type SessionView = 'date' | 'project';
@@ -24,11 +24,6 @@ export type SessionView = 'date' | 'project';
 const DEPTH_INDENT = 3;
 // 展開ボタンの無い行で、名前の位置を揃えるための幅。
 const EXPAND_BUTTON_WIDTH = 34;
-
-/** 階層の子要素を親が先の順で平らにする。 */
-export function flattenChildren(children: readonly CleanupChild[]): CleanupChild[] {
-    return children.flatMap(child => [child, ...flattenChildren(child.children ?? [])]);
-}
 
 /**
  * 階層の選択を切り替えた結果を返す。名前は '/' で階層を表す。親を選ぶと親だけで配下すべてを表すので、
@@ -62,7 +57,7 @@ export const SessionViewToggle: React.FC<{ view: SessionView; onChange: (view: S
             onChange={(_, next: SessionView | null) => {
                 if (next) onChange(next);
             }}
-            sx={{ ml: 1.5 }}
+            sx={{ mt: 0.5 }}
         >
             <ToggleButton value='date' sx={{ py: 0.25 }}>
                 {t('codex.cleanup.view.date')}
@@ -163,7 +158,7 @@ export const SessionProjectRow: React.FC<{
             </TableCell>
             <TableCell sx={{ border: 0, width: '100%' }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
-                    <CleanupChildName child={child} selectable />
+                    <CleanupChildName child={child} />
                     <Chip
                         sx={WRAPPING_CHIP_SX}
                         size='small'
@@ -172,7 +167,7 @@ export const SessionProjectRow: React.FC<{
                     />
                 </Box>
                 {updated && (
-                    <Typography variant='caption' color='text.secondary' component='div' sx={{ mt: 0.5 }}>
+                    <Typography variant='caption' color='textSecondary' component='div' sx={{ mt: 0.5 }}>
                         {t('codex.cleanup.lastUpdated', { date: updated })}
                     </Typography>
                 )}

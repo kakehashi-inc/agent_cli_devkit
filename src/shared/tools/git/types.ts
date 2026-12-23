@@ -58,6 +58,11 @@ export type GitIssueCode =
     | 'nothing-to-stage'
     | 'commit-failed'
     | 'author-missing'
+    | 'push-remote-unknown'
+    | 'push-destination-differs'
+    | 'push-behind'
+    | 'push-submodule-unpushed'
+    | 'push-failed'
     | 'list-remotes-failed'
     | 'list-branches-failed'
     | 'default-branch-unknown'
@@ -173,6 +178,15 @@ export interface GitSubmoduleMove {
     // 記録コミットに対して現在のコミットが進んでいる / 遅れている数
     ahead: number;
     behind: number;
+}
+
+// 一覧で示すコミット
+export interface GitCommitSummary {
+    // 短縮ハッシュ
+    hash: string;
+    // コミットの日時（YYYY-MM-DD HH:MM）
+    date: string;
+    subject: string;
 }
 
 // ------------------------------------------------------------
@@ -300,19 +314,11 @@ export interface GitBranchCandidate {
     // base に取り込み済みか（判定できなければ null）
     merged: boolean | null;
     // base に取り込まれていないコミット（新しい順。merged が false のときだけ）
-    unmergedCommits: GitBranchCommit[];
+    unmergedCommits: GitCommitSummary[];
     // unmergedCommits のほかにも取り込まれていないコミットがある
     unmergedTruncated: boolean;
     // 判定できなかった理由
     mergeIssue: GitIssue | null;
-}
-
-export interface GitBranchCommit {
-    // 短縮ハッシュ
-    hash: string;
-    // コミットの日時（YYYY-MM-DD HH:MM）
-    date: string;
-    subject: string;
 }
 
 export type GitBranchRepoKind = 'candidates' | 'clean' | 'skipped' | 'error';
@@ -429,6 +435,69 @@ export interface GitCommitOutcome {
     status: GitCommitStatus;
     changes: number;
     hash: string | null;
+    issues: GitIssue[];
+}
+
+// ------------------------------------------------------------
+// push
+// ------------------------------------------------------------
+
+export interface GitPushDestination {
+    // リモート名
+    remote: string;
+    // リモートのブランチ名
+    branch: string;
+    // リモートにまだ無いブランチか
+    isNew: boolean;
+}
+
+// push = 未 push のコミットがある / pushed = 無い / excluded = リモートが無いなど、push の対象にならない
+export type GitPushTargetKind = 'push' | 'pushed' | 'excluded' | 'skipped' | 'error';
+
+export interface GitPushTarget {
+    // リポジトリの絶対パス
+    path: string;
+    // プロジェクトからの相対パス（プロジェクト自身なら null）
+    subPath: string | null;
+    kind: GitPushTargetKind;
+    // チェックアウト中のブランチ（detached HEAD なら null）
+    branch: string | null;
+    // 確認時のブランチの先端
+    tip: string;
+    // push 先（決められなければ null）
+    destination: GitPushDestination | null;
+    unpushed: number;
+    // 未 push のコミット（新しい順）
+    commits: GitCommitSummary[];
+    // commits のほかにも未 push のコミットがある
+    commitsTruncated: boolean;
+    issues: GitIssue[];
+}
+
+export interface GitPushProject {
+    project: GitRepoRef;
+    // サブモジュール（深い階層から）→ 親の順
+    targets: GitPushTarget[];
+}
+
+export interface GitPushItem {
+    path: string;
+    branch: string;
+    tip: string;
+    destination: GitPushDestination;
+}
+
+export type GitPushSelection = { project: GitRepoRef; items: GitPushItem[] }[];
+
+export type GitPushStatus = 'pushed' | 'skipped' | 'error';
+
+export interface GitPushOutcome {
+    project: GitRepoRef;
+    path: string;
+    subPath: string | null;
+    status: GitPushStatus;
+    destination: GitPushDestination;
+    commits: number;
     issues: GitIssue[];
 }
 

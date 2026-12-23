@@ -1,5 +1,4 @@
 import type { AgentEnvironment, CleanupChildBadge, CleanupInUseSession } from '../../../../shared/agents/types';
-import type { ChildExclusion } from './resolvedCleanup';
 
 /** ハンドラーが一覧した子要素（名前・件数・サイズ）。name はハンドラーが子要素を特定できる識別子を含む。 */
 export interface HandledChild {
@@ -14,8 +13,7 @@ export interface HandledChild {
     fileCount: number;
     // 大きさを取得できない子要素。画面にはサイズを表示しない（size は 0 とする）。
     sizeUnknown?: boolean;
-    excluded?: ChildExclusion;
-    // 使用中の可能性があると判定した根拠（excluded='in-use' のうち、承認されたときに削除できるもの）
+    // 使用中の可能性があると判定した根拠（あれば、承認されたときだけ削除する）
     inUseSessions?: CleanupInUseSession[];
 }
 

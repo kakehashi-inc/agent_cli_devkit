@@ -116,7 +116,7 @@ export const CleanupRelatedChildren: React.FC<{
                             />
                             <Typography
                                 variant='caption'
-                                color='text.secondary'
+                                color='textSecondary'
                                 component='div'
                                 sx={{ pl: 4.5, wordBreak: 'break-all' }}
                             >

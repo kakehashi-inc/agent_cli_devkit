@@ -1,5 +1,5 @@
 // git の出力の解析（executor に依存しない純粋関数）
-import type { GitChangeCounts, GitChangeEntry } from '../../../../shared/tools/git/types';
+import type { GitChangeCounts, GitChangeEntry, GitCommitSummary } from '../../../../shared/tools/git/types';
 
 // git status --porcelain=v2 の 1 エントリ
 export interface StatusEntry {
@@ -158,4 +158,18 @@ export function parseConfigEntries(output: string): { key: string; value: string
 export function countLines(output: string): number {
     const trimmed = output.trim();
     return trimmed ? trimmed.split(/\r?\n/).length : 0;
+}
+
+/** parseCommitSummaries が読む形で git log に出力させる引数。 */
+export const COMMIT_SUMMARY_ARGS = ['--date=format:%Y-%m-%d %H:%M', '--format=%h%x1f%ad%x1f%s'];
+
+/** COMMIT_SUMMARY_ARGS を付けた git log の出力をコミットの一覧にする。 */
+export function parseCommitSummaries(output: string): GitCommitSummary[] {
+    return output
+        .split(/\r?\n/)
+        .filter(Boolean)
+        .map(line => {
+            const [hash = '', date = '', subject = ''] = line.split('\x1f');
+            return { hash, date, subject };
+        });
 }

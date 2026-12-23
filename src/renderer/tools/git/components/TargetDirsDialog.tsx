@@ -152,7 +152,7 @@ export const TargetDirsDialog: React.FC<{
         <Dialog open={open} onClose={() => !saving && onClose()} maxWidth='md' fullWidth>
             <DialogTitle>{t('gitTools.targetDirs.title')}</DialogTitle>
             <DialogContent>
-                <Typography variant='body2' color='text.secondary' sx={{ mb: 2 }}>
+                <Typography variant='body2' color='textSecondary' sx={{ mb: 2 }}>
                     {t('gitTools.targetDirs.desc')}
                 </Typography>
                 {error && (
@@ -180,7 +180,7 @@ export const TargetDirsDialog: React.FC<{
                         {environment && (
                             <Box sx={{ pt: 2 }}>
                                 {dirs.length === 0 ? (
-                                    <Typography variant='body2' color='text.secondary' sx={{ py: 1 }}>
+                                    <Typography variant='body2' color='textSecondary' sx={{ py: 1 }}>
                                         {t('gitTools.targetDirs.empty')}
                                     </Typography>
                                 ) : (

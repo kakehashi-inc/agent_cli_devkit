@@ -12,7 +12,6 @@ import {
     TableRow,
     Checkbox,
     Chip,
-    IconButton,
     Button,
     Alert,
     Dialog,
@@ -21,11 +20,7 @@ import {
     DialogContentText,
     DialogActions,
 } from '@mui/material';
-import {
-    KeyboardArrowDown as ExpandIcon,
-    KeyboardArrowRight as CollapseIcon,
-    DeleteSweep as DeleteIcon,
-} from '@mui/icons-material';
+import { DeleteSweep as DeleteIcon } from '@mui/icons-material';
 import type {
     ClaudeEnvironment,
     CleanupCandidate,
@@ -38,7 +33,6 @@ import { WRAPPING_CHIP_SX } from '../../utils/wrappingChip';
 import { cleanupWholeCount, isVisibleCandidate } from '../../components/agent/CleanupManagerView';
 import {
     ApprovalList,
-    CleanupCandidateNotice,
     CleanupChildName,
     CleanupConfirmWarnings,
     FailedPathsDialog,
@@ -46,12 +40,18 @@ import {
     collectConfirmWarnings,
     collectPendingApprovals,
     isCandidateSelected,
-    isSelectableChild,
     needsApproval,
     cleanupOutcome,
     cleanupOutcomeNotice,
 } from '../../components/agent/CleanupDeleteDialogs';
-import { CleanupChildRegion, CleanupChildTable, CleanupColumns } from '../../components/agent/CleanupTableParts';
+import {
+    CleanupCandidateRow,
+    CleanupChildRegion,
+    CleanupChildTable,
+    CleanupColumns,
+    CleanupItemName,
+    CleanupNumberCell,
+} from '../../components/agent/CleanupTableParts';
 
 interface Props {
     env: ClaudeEnvironment;
@@ -72,8 +72,8 @@ function camelKey(key: string): string {
 
 /**
  * 展開可能な候補の子要素 1 行（チェックボックス・名前・状態・ファイル数・サイズ）。
- * 使用中の可能性がある子要素（削除時に削除するかを問い合わせる）は選択でき、名前の横にその旨と、分かれば件数を表示する。
- * それ以外の使用中の子要素は選択できない。会話履歴が無く一時物だけが残ったプロジェクトも名前の横にその旨を表示する。
+ * 使用中の可能性がある子要素（削除時に削除するかを問い合わせる）は、名前の横にその旨と、分かれば件数を表示する。
+ * 会話履歴が無く一時物だけが残ったプロジェクトも名前の横にその旨を表示する。
  */
 const ClaudeCleanupChildRow: React.FC<{
     child: CleanupChild;
@@ -82,21 +82,14 @@ const ClaudeCleanupChildRow: React.FC<{
     onToggle: () => void;
 }> = ({ child, checked, disabled, onToggle }) => {
     const { t } = useTranslation();
-    const inUse = child.inUse === true;
-    const selectable = isSelectableChild(child);
     return (
         <TableRow>
             <TableCell padding='checkbox' sx={{ border: 0 }}>
-                <Checkbox
-                    size='small'
-                    checked={checked && selectable}
-                    disabled={disabled || !selectable}
-                    onChange={onToggle}
-                />
+                <Checkbox size='small' checked={checked} disabled={disabled} onChange={onToggle} />
             </TableCell>
             <TableCell sx={{ border: 0 }}>
                 <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
-                    <CleanupChildName child={child} selectable={selectable} />
+                    <CleanupChildName child={child} />
                     {child.orphan && (
                         <Chip
                             sx={WRAPPING_CHIP_SX}
@@ -105,7 +98,7 @@ const ClaudeCleanupChildRow: React.FC<{
                             label={t('claude.cleanup.childOrphan')}
                         />
                     )}
-                    {needsApproval(child) ? (
+                    {needsApproval(child) && (
                         <Chip
                             sx={WRAPPING_CHIP_SX}
                             size='small'
@@ -117,16 +110,6 @@ const ClaudeCleanupChildRow: React.FC<{
                                     : t('common.cleanupChildMayBeInUse')
                             }
                         />
-                    ) : (
-                        inUse && (
-                            <Chip
-                                sx={WRAPPING_CHIP_SX}
-                                size='small'
-                                variant='outlined'
-                                color='warning'
-                                label={t('common.cleanupChildInUse')}
-                            />
-                        )
                     )}
                 </Box>
             </TableCell>
@@ -214,6 +197,8 @@ export const PlatformCleanupSection: React.FC<Props> = ({ env, label, onNotify, 
 
     const candidates = (report?.candidates ?? []).filter(isVisibleCandidate);
     const otherItems = otherReport?.items ?? [];
+    const labelOf = (c: CleanupCandidate) => t(`claude.cleanup.dir.${camelKey(c.key)}`);
+    const descriptionOf = (c: CleanupCandidate) => t(`claude.cleanup.desc.${camelKey(c.key)}`);
 
     const toggleDir = (key: string) => {
         setCheckedDirs(prev => {
@@ -341,11 +326,8 @@ export const PlatformCleanupSection: React.FC<Props> = ({ env, label, onNotify, 
         });
     };
 
-    // 使用中のものについての注意は、ファイルやフォルダーを消すものを選んだときだけ表示する。
-
     const handleDelete = async () => {
         setConfirmOpen(false);
-        const labelOf = (c: CleanupCandidate) => t(`claude.cleanup.dir.${camelKey(c.key)}`);
         const successText = t('claude.cleanup.deleteSuccess');
         // 承認の結果を反映した選択内容（承認しなかった使用中の可能性があるプロジェクトは削除しない）
         const selection = applyApprovals(claudeSelection, pending, approved);
@@ -420,44 +402,19 @@ export const PlatformCleanupSection: React.FC<Props> = ({ env, label, onNotify, 
         const isExpanded = expandedKeys[c.key] ?? false;
         return (
             <React.Fragment key={c.key}>
-                <TableRow sx={{ '&:hover': { bgcolor: 'action.hover' } }}>
-                    <TableCell padding='checkbox'>
-                        <Checkbox
-                            checked={allChecked}
-                            indeterminate={indeterminate}
-                            onChange={() => toggleDir(c.key)}
-                        />
-                    </TableCell>
-                    <TableCell>
-                        <Box sx={{ display: 'flex', alignItems: 'center' }}>
-                            <IconButton size='small' onClick={() => toggleExpanded(c.key)}>
-                                {isExpanded ? <ExpandIcon /> : <CollapseIcon />}
-                            </IconButton>
-                            <Typography variant='body2' sx={{ fontWeight: 'medium' }}>
-                                {t(`claude.cleanup.dir.${camelKey(c.key)}`)}
-                            </Typography>
-                        </Box>
-                    </TableCell>
-                    <TableCell>
-                        <Typography variant='body2' color='text.secondary'>
-                            {t(`claude.cleanup.desc.${camelKey(c.key)}`)}
-                        </Typography>
-                        <CleanupCandidateNotice candidate={c} />
-                    </TableCell>
-                    <TableCell align='right'>
-                        <Typography variant='body2' sx={{ fontFamily: 'monospace' }}>
-                            {formatCount(c.fileCount)}
-                        </Typography>
-                    </TableCell>
-                    <TableCell align='right'>
-                        <Typography variant='body2' sx={{ fontFamily: 'monospace' }}>
-                            {c.sizeUnknown ? '-' : formatBytes(c.size)}
-                        </Typography>
-                    </TableCell>
-                </TableRow>
+                <CleanupCandidateRow
+                    candidate={c}
+                    label={labelOf(c)}
+                    description={descriptionOf(c)}
+                    checked={allChecked}
+                    indeterminate={indeterminate}
+                    onToggle={() => toggleDir(c.key)}
+                    expanded={isExpanded}
+                    onToggleExpanded={() => toggleExpanded(c.key)}
+                />
                 <CleanupChildRegion open={isExpanded}>
                     {children.length === 0 ? (
-                        <Typography variant='body2' color='text.secondary'>
+                        <Typography variant='body2' color='textSecondary'>
                             {t('claude.cleanup.noCandidates')}
                         </Typography>
                     ) : (
@@ -479,32 +436,14 @@ export const PlatformCleanupSection: React.FC<Props> = ({ env, label, onNotify, 
     };
 
     const renderDirRow = (c: CleanupCandidate) => (
-        <TableRow key={c.key} sx={{ '&:hover': { bgcolor: 'action.hover' } }}>
-            <TableCell padding='checkbox'>
-                <Checkbox checked={checkedDirs.has(c.key)} onChange={() => toggleDir(c.key)} />
-            </TableCell>
-            <TableCell>
-                <Typography variant='body2' sx={{ fontWeight: 'medium' }}>
-                    {t(`claude.cleanup.dir.${camelKey(c.key)}`)}
-                </Typography>
-            </TableCell>
-            <TableCell>
-                <Typography variant='body2' color='text.secondary'>
-                    {t(`claude.cleanup.desc.${camelKey(c.key)}`)}
-                </Typography>
-                <CleanupCandidateNotice candidate={c} />
-            </TableCell>
-            <TableCell align='right'>
-                <Typography variant='body2' sx={{ fontFamily: 'monospace' }}>
-                    {formatCount(c.fileCount)}
-                </Typography>
-            </TableCell>
-            <TableCell align='right'>
-                <Typography variant='body2' sx={{ fontFamily: 'monospace' }}>
-                    {c.sizeUnknown ? '-' : formatBytes(c.size)}
-                </Typography>
-            </TableCell>
-        </TableRow>
+        <CleanupCandidateRow
+            key={c.key}
+            candidate={c}
+            label={labelOf(c)}
+            description={descriptionOf(c)}
+            checked={checkedDirs.has(c.key)}
+            onToggle={() => toggleDir(c.key)}
+        />
     );
 
     if (loading) {
@@ -575,27 +514,24 @@ export const PlatformCleanupSection: React.FC<Props> = ({ env, label, onNotify, 
                                             />
                                         </TableCell>
                                         <TableCell>
-                                            <Typography variant='body2' sx={{ fontWeight: 'medium' }}>
-                                                {t(`claude.cleanup.other.label.${camelKey(item.key)}`)}
-                                            </Typography>
+                                            <CleanupItemName
+                                                label={t(`claude.cleanup.other.label.${camelKey(item.key)}`)}
+                                                location={item.location}
+                                            />
                                         </TableCell>
                                         <TableCell>
-                                            <Typography variant='body2' color='text.secondary'>
+                                            <Typography variant='body2' color='textSecondary'>
                                                 {t(`claude.cleanup.other.desc.${camelKey(item.key)}`)}
                                             </Typography>
                                         </TableCell>
-                                        <TableCell align='right'>
-                                            <Typography variant='body2' sx={{ fontFamily: 'monospace' }}>
-                                                {item.metricKind === 'size' ? formatCount(item.fileCount ?? 0) : '-'}
-                                            </Typography>
-                                        </TableCell>
-                                        <TableCell align='right'>
-                                            <Typography variant='body2' sx={{ fontFamily: 'monospace' }}>
-                                                {item.metricKind === 'size'
-                                                    ? formatBytes(item.metricValue)
-                                                    : t('claude.cleanup.other.registered', { count: item.metricValue })}
-                                            </Typography>
-                                        </TableCell>
+                                        <CleanupNumberCell>
+                                            {item.metricKind === 'size' ? formatCount(item.fileCount ?? 0) : '-'}
+                                        </CleanupNumberCell>
+                                        <CleanupNumberCell>
+                                            {item.metricKind === 'size'
+                                                ? formatBytes(item.metricValue)
+                                                : t('claude.cleanup.other.registered', { count: item.metricValue })}
+                                        </CleanupNumberCell>
                                     </TableRow>
                                 ))}
                             </TableBody>

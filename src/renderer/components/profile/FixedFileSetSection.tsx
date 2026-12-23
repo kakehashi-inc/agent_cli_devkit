@@ -228,7 +228,7 @@ export const FixedFileSetSection: React.FC<ProfileSectionProps<FixedFileSetSecti
                                         {row.realName && (
                                             <Typography
                                                 variant='caption'
-                                                color='text.secondary'
+                                                color='textSecondary'
                                                 sx={{ display: 'block' }}
                                             >
                                                 {t('common.profile.fixed.realName', { realName: row.realName })}
@@ -237,7 +237,7 @@ export const FixedFileSetSection: React.FC<ProfileSectionProps<FixedFileSetSecti
                                         {row.aliasKeys && row.aliasKeys.length > 0 && (
                                             <Typography
                                                 variant='caption'
-                                                color='text.secondary'
+                                                color='textSecondary'
                                                 sx={{ display: 'block' }}
                                             >
                                                 {t('common.profile.fixed.alias', {

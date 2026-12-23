@@ -249,7 +249,7 @@ export function createPiSessionHandler(detector: WslDetector): CleanupHandler {
                     ...(row.display !== undefined ? { displayName: row.display } : { pathUnknown: true }),
                     size: row.files.reduce((sum, file) => sum + file.size, 0),
                     fileCount: row.files.length,
-                    ...(inUseSessions.length > 0 ? { excluded: 'in-use' as const, inUseSessions } : {}),
+                    ...(inUseSessions.length > 0 ? { inUseSessions } : {}),
                 };
             });
         },

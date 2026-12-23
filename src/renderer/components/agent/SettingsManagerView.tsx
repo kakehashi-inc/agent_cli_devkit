@@ -248,7 +248,7 @@ const SettingsSection: React.FC<{
 
     if (loading) {
         return (
-            <Typography color='text.secondary' sx={{ py: 1 }}>
+            <Typography color='textSecondary' sx={{ py: 1 }}>
                 {t('common.loading')}
             </Typography>
         );
@@ -282,7 +282,7 @@ const SettingsSection: React.FC<{
             )}
 
             {blocked ? null : searching && groupedFields.length === 0 ? (
-                <Typography color='text.secondary' sx={{ py: 1 }}>
+                <Typography color='textSecondary' sx={{ py: 1 }}>
                     {t('common.noSearchResults')}
                 </Typography>
             ) : (
@@ -333,7 +333,7 @@ const SettingsSection: React.FC<{
                                                         <Typography variant='body2' sx={{ fontWeight: 600 }}>
                                                             {t(`${agentId}.settings.field.${f.key}.label`)}
                                                         </Typography>
-                                                        <Typography variant='caption' color='text.secondary'>
+                                                        <Typography variant='caption' color='textSecondary'>
                                                             {t(`${agentId}.settings.field.${f.key}.desc`)}
                                                         </Typography>
                                                     </TableCell>
@@ -360,7 +360,7 @@ const SettingsSection: React.FC<{
                                                         {notices[f.key] && (
                                                             <Typography
                                                                 variant='caption'
-                                                                color='text.secondary'
+                                                                color='textSecondary'
                                                                 sx={{ display: 'block', mt: 0.5 }}
                                                             >
                                                                 {t(`${agentId}.settings.${notices[f.key]}`)}
@@ -471,7 +471,7 @@ export const SettingsManagerView: React.FC<Props> = ({ agentId, api, profileApi 
                     <Typography variant='h4' component='h1' sx={{ mb: 1 }}>
                         {t(`${agentId}.settings.title`)}
                     </Typography>
-                    <Typography variant='body2' color='text.secondary'>
+                    <Typography variant='body2' color='textSecondary'>
                         {t(`${agentId}.settings.description`)}
                     </Typography>
                 </Box>

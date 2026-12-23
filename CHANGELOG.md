@@ -7,14 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-23
+
 ### Added
 
-- A CLI Update screen that shows the installed and latest version of each agent's CLI and updates the ones you choose, separately for the native OS and WSL.
+- CLI Update screen: check for new versions of each agent's CLI and update the ones you choose, on your computer and in WSL.
+- Git support: Push.
+- Cleanup can delete much more of what each agent leaves behind, such as old versions, logs, caches, and temporary files.
+- Cleanup can shrink the databases of Codex, Agy, Grok, and OpenCode.
+- OpenCode Cleanup can delete sessions from older OpenCode versions.
 
 ### Changed
 
 - Dev Tools is opened from the Dashboard or the menu instead of the title bar.
-- The menu also lists agents that are not installed, marked and placed last.
+- The menu also lists agents that are not installed.
+- Cleanup items have shorter names and show where the files are.
+- Cleanup no longer hides items that are new or may be in use, so you can choose to delete them.
+- Deleting a project or session also deletes the data that belongs to it, such as attachments, generated images, and temporary files.
+
+### Fixed
+
+- Grok Cleanup did not list sessions from current Grok versions.
+- Codex Cleanup missed some temporary files and old versions.
+- Agy Cleanup reported a failure even though the conversations were deleted.
+- Some supplementary text, warnings, and errors were not shown in the right colors.
+- Git support tables did not fit the window when names were long.
 
 ## [0.8.1] - 2026-12-10
 

@@ -234,10 +234,10 @@ export const CodexEnvMcpSection: React.FC<Props> = ({ info, onNotify, reloadNonc
     return (
         <Box sx={{ mb: 4 }}>
             <Paper sx={{ p: 2, mb: 2 }}>
-                <Typography variant='body2' color='text.secondary' sx={{ mb: 0.5 }}>
+                <Typography variant='body2' color='textSecondary' sx={{ mb: 0.5 }}>
                     {t('codex.codexMcp.configPath')}: {info.configPath}
                 </Typography>
-                <Typography variant='body2' color='text.secondary'>
+                <Typography variant='body2' color='textSecondary'>
                     {t('codex.codexMcp.disabledConfigPath')}: {info.disabledConfigPath}
                 </Typography>
             </Paper>
@@ -254,7 +254,7 @@ export const CodexEnvMcpSection: React.FC<Props> = ({ info, onNotify, reloadNonc
                         <Typography variant='subtitle1' sx={{ mb: 1 }}>
                             {t('codex.codexMcp.enabledServers')}
                             {enabledServers.length > 0 && (
-                                <Typography variant='caption' color='text.secondary' sx={{ ml: 2 }}>
+                                <Typography variant='caption' color='textSecondary' sx={{ ml: 2 }}>
                                     ({t('codex.codexMcp.dragToReorder')})
                                 </Typography>
                             )}
@@ -277,7 +277,7 @@ export const CodexEnvMcpSection: React.FC<Props> = ({ info, onNotify, reloadNonc
                         <Typography variant='subtitle1' sx={{ mb: 1 }}>
                             {t('codex.codexMcp.disabledServers')}
                             {disabledServers.length > 0 && (
-                                <Typography variant='caption' color='text.secondary' sx={{ ml: 2 }}>
+                                <Typography variant='caption' color='textSecondary' sx={{ ml: 2 }}>
                                     ({t('codex.codexMcp.dragToReorder')})
                                 </Typography>
                             )}

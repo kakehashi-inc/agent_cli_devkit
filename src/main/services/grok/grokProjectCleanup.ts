@@ -3,12 +3,30 @@ import {
     GROK_PROJECT_GRANTS_CLEANUP_KEY,
     GROK_PROJECT_MEMORY_CLEANUP_KEY,
     GROK_PROJECT_RECORDS_CLEANUP_KEY,
+    GROK_SESSIONS_CLEANUP_KEY,
 } from '../../../shared/agents/grok/constants';
-import type { AgentEnvironment, CleanupChildBadge } from '../../../shared/agents/types';
+import type { CleanupCandidate, CleanupChildBadge } from '../../../shared/agents/types';
 import type { CleanupProbe, ProbeEntry, RemoveTarget } from '../common/cleanup/CleanupProbe';
 import { homePath, type CandidateSource } from '../common/cleanup/resolvedCleanup';
-import type { HomeFs } from '../common/wsl/HomeFs';
+import { sqliteFilesOnlyNotice } from '../common/sqlite/sqliteNotices';
+import {
+    removeRows,
+    removeTargetOf,
+    resolveRows,
+    type GrokCleanupContext,
+    type GrokRemoval,
+    type GrokRowCleanup,
+} from './grokCleanupRows';
 import { readGitOrigins } from './grokGitOrigin';
+import { grokProjectFolderName, grokSessionIdOfName, isGrokSessionId } from './grokHostFormat';
+import {
+    hasGrokSessionDatabase,
+    readGrokHost,
+    removeGrokHostRecords,
+    type GrokHostData,
+    type GrokHostProject,
+    type GrokHostRoot,
+} from './grokHostStore';
 import {
     decodeGrokSessionDirName,
     GrokPathBook,
@@ -30,6 +48,7 @@ import {
 } from './grokTrustedFolders';
 
 const SESSIONS_REL = `${GROK_DIR}/sessions`;
+const DEBUG_REL = `${GROK_DIR}/debug`;
 const MEMORY_WORKSPACES_REL = `${GROK_DIR}/memory-v2/workspaces`;
 const LEGACY_MEMORY_REL = `${GROK_DIR}/memory`;
 // プロジェクトのメモリとして扱わないスコープ。
@@ -49,14 +68,10 @@ const SESSION_FILE_MAX_BYTES = 2 * 1024 * 1024;
 const SESSION_READ_BATCH = 32;
 // パスを特定できないメモリの印の文言。
 const MEMORY_PATH_UNKNOWN_LABEL_KEY = 'grok.cleanup.memoryPathUnknown';
-
-/** 1 回のスキャン・削除で共有する環境の操作と、走査の結果。 */
-export interface GrokCleanupContext {
-    probe: CleanupProbe;
-    fs: HomeFs;
-    env: AgentEnvironment;
-    layout?: Promise<GrokLayout>;
-}
+// セッションのフォルダーが無く、パスも特定できない付随データをまとめた行の識別子と、表示する場所、印の文言。
+const LEFTOVER_ROW = ':leftovers';
+const LEFTOVER_LOCATION = 'agent-host';
+const LEFTOVER_LABEL_KEY = 'grok.cleanup.sessionLeftovers';
 
 /** sessions 直下のディレクトリ 1 つ。 */
 interface SessionDir {
@@ -70,14 +85,31 @@ interface SessionDir {
     grantFiles: ProbeEntry[];
     // 各セッションのディレクトリ
     sessionPaths: string[];
+    // 名前から分かるセッションの ID
+    sessionIds: string[];
 }
 
-/** 同じパスのディレクトリをまとめた行。key は照合キーで、パスを特定できない行はディレクトリ名。 */
+/**
+ * 同じパスのセッションをまとめた行。key は照合キーで、パスを特定できない行は sessions 直下のディレクトリ名かセッションの ID、
+ * パスを特定できない付随データの行は LEFTOVER_ROW。
+ */
 interface SessionRow {
     key: string;
     pathUnknown: boolean;
+    // sessions 直下のディレクトリ
     dirs: SessionDir[];
     sessionPaths: string[];
+    // セッションの ID
+    ids: Set<string>;
+    // 新しい保存先の、プロジェクトのフォルダーの外にあるものとデバッグのログ
+    entries: ProbeEntry[];
+}
+
+/** 新しい保存先のプロジェクトのフォルダー 1 つ。 */
+interface ProjectFolder {
+    entry: ProbeEntry;
+    // 行の識別子と、フォルダーの中のその行のセッションだけのもの。別のパスが同じフォルダーを使うと複数になる。
+    owners: Map<string, ProbeEntry[]>;
 }
 
 /** メモリのスコープ 1 つ。 */
@@ -92,14 +124,10 @@ interface MemoryScope {
 interface GrokLayout {
     records: GrokTrustRecord[];
     rows: SessionRow[];
+    projects: ProjectFolder[];
+    hostRoots: GrokHostRoot[];
     book: GrokPathBook;
     scopes: MemoryScope[];
-}
-
-/** 削除の結果。skipped は消せなかった子要素名、failedPaths は残ったパス。 */
-export interface GrokRemoval {
-    skipped: string[];
-    failedPaths: string[];
 }
 
 /**
@@ -145,6 +173,7 @@ async function readSessionDirs(probe: CleanupProbe): Promise<SessionDir[]> {
     const contents = await probe.listEach(listed.map(entry => entry.path));
     const dirs = listed.map((entry, i): SessionDir => {
         const children = contents[i] ?? [];
+        const sessions = children.filter(child => child.type === 'dir');
         return {
             name: entry.rel,
             path: entry.path,
@@ -155,7 +184,8 @@ async function readSessionDirs(probe: CleanupProbe): Promise<SessionDir[]> {
                 child =>
                     child.type === 'file' && (child.name === SANDBOX_GRANTS_FILE || PERMISSION_FILE.test(child.name))
             ),
-            sessionPaths: children.filter(child => child.type === 'dir').map(child => child.path),
+            sessionPaths: sessions.map(child => child.path),
+            sessionIds: sessions.map(child => child.name).filter(isGrokSessionId),
         };
     });
 
@@ -180,18 +210,98 @@ async function readSessionDirs(probe: CleanupProbe): Promise<SessionDir[]> {
     return dirs;
 }
 
+/** 識別子の行を返す。無ければ作る。 */
+function rowOf(rows: Map<string, SessionRow>, key: string, pathUnknown: boolean): SessionRow {
+    let row = rows.get(key);
+    if (!row) {
+        row = { key, pathUnknown, dirs: [], sessionPaths: [], ids: new Set(), entries: [] };
+        rows.set(key, row);
+    }
+    return row;
+}
+
 /** 同じパスのディレクトリを 1 行にまとめる。パスを特定できないディレクトリはそれぞれ 1 行にする。 */
-function toSessionRows(os: CleanupProbe['os'], dirs: readonly SessionDir[], book: GrokPathBook): SessionRow[] {
-    const rows = new Map<string, SessionRow>();
+function addSessionDirs(
+    os: CleanupProbe['os'],
+    rows: Map<string, SessionRow>,
+    dirs: readonly SessionDir[],
+    book: GrokPathBook
+): void {
     for (const dir of dirs) {
         if (dir.spelling !== null) book.addPath(dir.spelling);
         const key = dir.spelling !== null ? grokPathKey(os, dir.spelling) : dir.name;
-        const row = rows.get(key) ?? { key, pathUnknown: dir.spelling === null, dirs: [], sessionPaths: [] };
+        const row = rowOf(rows, key, dir.spelling === null);
         row.dirs.push(dir);
         row.sessionPaths.push(...dir.sessionPaths);
-        rows.set(key, row);
+        for (const id of dir.sessionIds) row.ids.add(id);
     }
-    return [...rows.values()];
+}
+
+/**
+ * 新しい保存先のセッションを、同じパスの行にまとめる。パスの記録が無いセッションは、それぞれ 1 行にする。セッションのフォルダーが無く
+ * 付随データだけのものは、入っているプロジェクトのフォルダーの名前が 1 つのパスだけと一致すればそのパスの行に、
+ * それ以外は LEFTOVER_ROW にまとめる。
+ */
+function addHostSessions(
+    os: CleanupProbe['os'],
+    rows: Map<string, SessionRow>,
+    host: GrokHostData,
+    book: GrokPathBook
+): ProjectFolder[] {
+    const foldName = (name: string) => (os === 'win32' ? name.toLowerCase() : name);
+    for (const { spelling } of host.sessions.values()) {
+        if (spelling !== null) book.addPath(spelling);
+    }
+    const keysByFolder = new Map<string, Set<string>>();
+    for (const key of book.keys()) {
+        const name = foldName(grokProjectFolderName(os, book.display(key)));
+        keysByFolder.set(name, (keysByFolder.get(name) ?? new Set()).add(key));
+    }
+    const keysOf = (project: GrokHostProject) => [...(keysByFolder.get(foldName(project.entry.name)) ?? [])];
+
+    const keyById = new Map([...rows.values()].flatMap(row => [...row.ids].map(id => [id, row.key] as const)));
+    const folderKeyById = new Map<string, string>();
+    for (const project of host.projects) {
+        const keys = keysOf(project);
+        if (keys.length !== 1) continue;
+        for (const id of project.sessions.keys()) folderKeyById.set(id, keys[0]);
+    }
+    for (const session of host.sessions.values()) {
+        const pathKey =
+            session.spelling !== null
+                ? grokPathKey(os, session.spelling)
+                : (keyById.get(session.id) ?? (session.hasBody ? undefined : folderKeyById.get(session.id)));
+        const key = pathKey ?? (session.hasBody ? session.id : LEFTOVER_ROW);
+        const row = rowOf(rows, key, pathKey === undefined);
+        row.ids.add(session.id);
+        row.entries.push(...session.entries);
+        keyById.set(session.id, key);
+    }
+
+    const hostKeys = new Set([...host.sessions.keys()].map(id => keyById.get(id)));
+    return host.projects.map((project): ProjectFolder => {
+        const owners = new Map<string, ProbeEntry[]>();
+        const own = (key: string, entries: readonly ProbeEntry[]) =>
+            owners.set(key, [...(owners.get(key) ?? []), ...entries]);
+        for (const [id, entries] of project.sessions) own(keyById.get(id) ?? LEFTOVER_ROW, entries);
+        const samePath = keysOf(project);
+        for (const key of samePath.filter(item => hostKeys.has(item))) own(key, []);
+        // セッションが 1 つも関わらないフォルダーは、名前が一致する唯一のパスの行か、付随データの行に含める
+        if (owners.size === 0) {
+            const known = samePath.length === 1;
+            own(rowOf(rows, known ? samePath[0] : LEFTOVER_ROW, !known).key, []);
+        }
+        return { entry: project.entry, owners };
+    });
+}
+
+/** デバッグのログのうち、名前が行のセッションの ID のものを行に加える。 */
+async function addDebugLogs(probe: CleanupProbe, rows: ReadonlyMap<string, SessionRow>): Promise<void> {
+    const rowById = new Map([...rows.values()].flatMap(row => [...row.ids].map(id => [id, row] as const)));
+    if (rowById.size === 0) return;
+    const rowOfName = (name: string) => rowById.get(grokSessionIdOfName(name) ?? '');
+    const logs = await probe.list(await homePath(probe, DEBUG_REL), name => rowOfName(name) !== undefined);
+    for (const log of logs) rowOfName(log.name)?.entries.push(log);
 }
 
 /** memory-v2/workspaces のスコープを、同名の旧メモリと一緒に一覧する。global は含めない。 */
@@ -290,6 +400,16 @@ async function readTrustRecordsSafely(context: GrokCleanupContext): Promise<Grok
     }
 }
 
+/** 新しい保存先を読む。読めない場合はログを残して空にする（sessions の行の表示を止めない）。 */
+async function readHostSafely(context: GrokCleanupContext): Promise<GrokHostData> {
+    try {
+        return await readGrokHost(context);
+    } catch (error) {
+        console.error(`Failed to read Grok sessions (${JSON.stringify(context.env)}):`, error);
+        return { roots: [], sessions: new Map(), projects: [] };
+    }
+}
+
 async function buildLayout(context: GrokCleanupContext): Promise<GrokLayout> {
     const { probe } = context;
     const book = new GrokPathBook(probe.os);
@@ -297,65 +417,42 @@ async function buildLayout(context: GrokCleanupContext): Promise<GrokLayout> {
     for (const record of records) {
         if (isGrokAbsolutePath(probe.os, record.key)) book.addRecordKey(record.key);
     }
-    const rows = toSessionRows(probe.os, await readSessionDirs(probe), book);
+    const byKey = new Map<string, SessionRow>();
+    addSessionDirs(probe.os, byKey, await readSessionDirs(probe), book);
+    const host = await readHostSafely(context);
+    const projects = addHostSessions(probe.os, byKey, host, book);
+    await addDebugLogs(probe, byKey);
+    const rows = [...byKey.values()];
     const scopes = await readMemoryScopes(probe);
     if (scopes.length > 0) {
         const mapped = await mapScopesByPromptContext(probe, rows, scopes);
         await mapScopesByHash(probe, rows, book, scopes, mapped);
     }
-    return { records, rows, book, scopes };
+    return { records, rows, projects, hostRoots: host.roots, book, scopes };
 }
+
+// 1 回のスキャン・削除で共有する走査の結果。
+const layouts = new WeakMap<GrokCleanupContext, Promise<GrokLayout>>();
 
 /** 走査の結果を返す。同じコンテキストでは 1 度だけ走査する。 */
 function loadLayout(context: GrokCleanupContext): Promise<GrokLayout> {
-    context.layout ??= buildLayout(context);
-    return context.layout;
+    let layout = layouts.get(context);
+    if (!layout) {
+        layout = buildLayout(context);
+        layouts.set(context, layout);
+    }
+    return layout;
 }
 
-/** 行の表示に使う名前。パスを特定できない行は識別子をそのまま表示する。 */
-function rowDisplayName(row: SessionRow, book: GrokPathBook): { displayName?: string; pathUnknown?: boolean } {
+/** 行の表示に使う名前。パスを特定できない行は識別子をそのまま、付随データの行は場所を表示する。 */
+function rowDisplayName(
+    row: SessionRow,
+    book: GrokPathBook
+): Pick<CandidateSource, 'displayName' | 'pathUnknown' | 'pathUnknownLabelKey'> {
+    if (row.key === LEFTOVER_ROW) {
+        return { displayName: LEFTOVER_LOCATION, pathUnknown: true, pathUnknownLabelKey: LEFTOVER_LABEL_KEY };
+    }
     return row.pathUnknown ? { pathUnknown: true } : { displayName: book.display(row.key) };
-}
-
-/** 走査に失敗したらログを残して空にする行の解決。 */
-async function resolveRows(
-    context: GrokCleanupContext,
-    label: string,
-    resolve: () => Promise<CandidateSource[]>
-): Promise<CandidateSource[]> {
-    try {
-        return await resolve();
-    } catch (error) {
-        console.error(`Failed to resolve Grok ${label} (${JSON.stringify(context.env)}):`, error);
-        return [];
-    }
-}
-
-/**
- * 対象をまとめて削除する。選ばれた行のうち残ったものがある行と、一覧に無い名前を skipped に、残ったパスを failedPaths に入れる。
- */
-async function removeRows(
-    context: GrokCleanupContext,
-    rows: readonly { name: string; targets: readonly RemoveTarget[] }[],
-    names: 'all' | readonly string[]
-): Promise<GrokRemoval> {
-    const wanted = names === 'all' ? null : new Set(names);
-    const chosen = rows.filter(row => !wanted || wanted.has(row.name));
-    const left = await context.probe.removeReporting(chosen.flatMap(row => row.targets));
-    const known = new Set(rows.map(row => row.name));
-    const unmatched = names === 'all' ? [] : names.filter(name => !known.has(name));
-    const removal: GrokRemoval = { skipped: [...unmatched], failedPaths: [] };
-    let index = 0;
-    for (const row of chosen) {
-        const remaining = left.slice(index, index + row.targets.length).flat();
-        index += row.targets.length;
-        if (remaining.length > 0) {
-            console.error(`Failed to remove ${row.name} (${JSON.stringify(context.env)})`);
-            removal.skipped.push(row.name);
-            removal.failedPaths.push(...remaining);
-        }
-    }
-    return removal;
 }
 
 /** 行を走査して削除する。走査に失敗したら何も消さず、選択全体（'all' は候補キー）を消せなかったものとして返す。 */
@@ -379,35 +476,147 @@ async function removeResolved(
 // セッション
 // ------------------------------------------------------------
 
-/** セッションの行。同じパスのディレクトリは 1 行で、許可のファイルの件数を添える。 */
-export function resolveGrokSessionRows(context: GrokCleanupContext): Promise<CandidateSource[]> {
+/** エントリの大きさと件数の合計。 */
+function sumOf(entries: readonly { size: number; fileCount: number }[]): { size: number; fileCount: number } {
+    return {
+        size: entries.reduce((sum, entry) => sum + entry.size, 0),
+        fileCount: entries.reduce((sum, entry) => sum + entry.fileCount, 0),
+    };
+}
+
+/** セッションの行。同じパスのセッションは保存先によらず 1 行で、許可のファイルの件数を添える。 */
+function resolveGrokSessionRows(context: GrokCleanupContext): Promise<CandidateSource[]> {
     return resolveRows(context, 'sessions', async () => {
-        const { rows, book } = await loadLayout(context);
+        const { rows, projects, book } = await loadLayout(context);
         return rows.map((row): CandidateSource => {
             const grants = row.dirs.reduce((sum, dir) => sum + dir.grantFiles.length, 0);
+            const parts = [
+                ...row.dirs,
+                ...row.entries,
+                ...projects.flatMap(({ entry, owners }) => {
+                    const entries = owners.get(row.key);
+                    return entries && owners.size === 1 ? [entry] : (entries ?? []);
+                }),
+            ];
             return {
                 name: row.key,
                 ...rowDisplayName(row, book),
                 badges: grants > 0 ? [{ key: 'grants', count: grants }] : [],
-                size: row.dirs.reduce((sum, dir) => sum + dir.size, 0),
-                fileCount: row.dirs.reduce((sum, dir) => sum + dir.fileCount, 0),
+                ...sumOf(parts),
+                // データベースの行だけが残っているセッションには、ファイルの大きさが無い
+                ...(parts.length === 0 ? { sizeUnknown: true } : {}),
             };
         });
     });
 }
 
-/** 選ばれたセッションの行のディレクトリを、配下ごと削除する。 */
-export function removeGrokSessionRows(
+/**
+ * 選ばれた行ごとの削除の対象。プロジェクトのフォルダーは、使っている行がすべて選ばれたときだけ丸ごと消し、
+ * それ以外は選ばれた行のセッションだけのものを消す。
+ */
+function sessionTargets(
+    { rows, projects }: GrokLayout,
+    isChosen: (key: string) => boolean
+): { name: string; targets: RemoveTarget[] }[] {
+    const targets = new Map<string, RemoveTarget[]>(
+        rows.map(row => [
+            row.key,
+            [
+                ...row.dirs.map((dir): RemoveTarget => ({ path: dir.path, type: 'dir' })),
+                ...row.entries.map(removeTargetOf),
+            ],
+        ])
+    );
+    for (const { entry, owners } of projects) {
+        const chosen = [...owners.keys()].filter(isChosen);
+        if (chosen.length === owners.size) {
+            targets.get(chosen[0])?.push(removeTargetOf(entry));
+            continue;
+        }
+        for (const key of chosen) targets.get(key)?.push(...(owners.get(key) ?? []).map(removeTargetOf));
+    }
+    return [...targets].map(([name, list]) => ({ name, targets: list }));
+}
+
+/**
+ * 選ばれた行のセッションを、付随するものごと削除する。names='all' は sessions のディレクトリも削除する。
+ * すべて消せた行のセッションだけ、データベースの行とワークスペースの一覧のパスも消す。
+ */
+async function removeGrokSessionRows(
     context: GrokCleanupContext,
     key: string,
-    names: readonly string[]
+    names: 'all' | readonly string[]
 ): Promise<GrokRemoval> {
-    return removeResolved(context, key, names, ({ rows }) =>
-        rows.map(row => ({
-            name: row.key,
-            targets: row.dirs.map((dir): RemoveTarget => ({ path: dir.path, type: 'dir' })),
-        }))
-    );
+    const { probe } = context;
+    let layout: GrokLayout;
+    try {
+        layout = await loadLayout(context);
+    } catch (error) {
+        console.error(`Failed to resolve Grok ${key} (${JSON.stringify(context.env)}):`, error);
+        return { skipped: names === 'all' ? [key] : [...names], failedPaths: [] };
+    }
+    const wanted = names === 'all' ? null : new Set(names);
+    const isChosen = (name: string) => !wanted || wanted.has(name);
+    const targets = sessionTargets(layout, isChosen);
+    const removal = await removeRows(context, targets, names);
+    if (!wanted) {
+        const roots = await probe.listNested(await homePath(probe, SESSIONS_REL), 0);
+        const left = await probe.removeReporting(
+            roots.filter(root => root.type === 'dir').map(root => ({ path: root.path, type: 'dir' }))
+        );
+        if (left.flat().length > 0) removal.skipped.push(key);
+        removal.failedPaths = [...new Set([...removal.failedPaths, ...left.flat()])];
+    }
+
+    const failed = new Set(removal.skipped);
+    const isGone = (name: string) => isChosen(name) && !failed.has(name);
+    const gone = layout.rows.filter(row => isGone(row.key));
+    if (gone.length === 0) return removal;
+    const goneKeys = new Set(gone.map(row => row.key));
+    const kept = layout.rows.filter(row => !goneKeys.has(row.key));
+    const keptKeys = new Set(kept.map(row => row.key));
+    const keptIds = new Set(kept.flatMap(row => [...row.ids]));
+    const failedRecords = await removeGrokHostRecords(context, layout.hostRoots, {
+        ids: new Set(gone.flatMap(row => [...row.ids]).filter(id => !keptIds.has(id))),
+        isGonePath: path => {
+            const pathKey = grokPathKey(probe.os, path);
+            return wanted ? goneKeys.has(pathKey) : !keptKeys.has(pathKey);
+        },
+    });
+    if (failedRecords.length > 0) {
+        removal.skipped.push(key);
+        removal.failedPaths.push(...failedRecords);
+    }
+    return removal;
+}
+
+/**
+ * セッションの候補に、行に含まれない sessions 直下のファイル（検索の索引など）の大きさと、データベースを扱えない環境の注記を加える。
+ * sessions 直下のファイルは、候補全体を選んだときに消える。
+ */
+export async function completeGrokSessionCandidate(
+    context: GrokCleanupContext,
+    candidate: CleanupCandidate
+): Promise<CleanupCandidate> {
+    const { probe, store, env } = context;
+    try {
+        const root = await homePath(probe, SESSIONS_REL);
+        const files = (await probe.listNested(root, 1)).filter(entry => entry.type === 'file');
+        const names = new Set(files.map(entry => entry.rel));
+        const loose = names.size > 0 ? await probe.list(root, name => names.has(name)) : [];
+        const { size, fileCount } = sumOf(loose);
+        const notice = sqliteFilesOnlyNotice(await store.availability());
+        return {
+            ...candidate,
+            exists: candidate.exists || loose.length > 0,
+            size: candidate.size + size,
+            fileCount: candidate.fileCount + fileCount,
+            ...(notice && (await hasGrokSessionDatabase(context)) ? notice : {}),
+        };
+    } catch (error) {
+        console.error(`Failed to complete Grok sessions (${JSON.stringify(env)}):`, error);
+        return candidate;
+    }
 }
 
 // ------------------------------------------------------------
@@ -577,14 +786,9 @@ function removeGrokMemoryRows(
     );
 }
 
-/** プロジェクト単位の候補の行の解決と削除（候補キー → 処理）。 */
-export const GROK_PROJECT_CLEANUPS: Record<
-    string,
-    {
-        rows: (context: GrokCleanupContext) => Promise<CandidateSource[]>;
-        remove: (context: GrokCleanupContext, key: string, names: 'all' | readonly string[]) => Promise<GrokRemoval>;
-    }
-> = {
+/** ワークスペースのパスごとの候補の行の解決と削除（候補キー → 処理）。 */
+export const GROK_PROJECT_CLEANUPS: Record<string, GrokRowCleanup> = {
+    [GROK_SESSIONS_CLEANUP_KEY]: { rows: resolveGrokSessionRows, remove: removeGrokSessionRows },
     [GROK_PROJECT_RECORDS_CLEANUP_KEY]: { rows: resolveGrokRecordRows, remove: removeGrokRecordRows },
     [GROK_PROJECT_GRANTS_CLEANUP_KEY]: { rows: resolveGrokGrantRows, remove: removeGrokGrantRows },
     [GROK_PROJECT_MEMORY_CLEANUP_KEY]: { rows: resolveGrokMemoryRows, remove: removeGrokMemoryRows },

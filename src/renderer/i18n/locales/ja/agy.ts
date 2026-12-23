@@ -324,7 +324,7 @@ export default {
     cleanup: {
         title: 'Agy CLI クリーンアップ',
         description:
-            '~/.gemini/antigravity-cli 配下のキャッシュ・ログ・クラッシュ・履歴・会話データと、自動更新で退避された旧バージョンの agy 実行ファイルを削除します。',
+            'Agy CLI の会話と付随データ、履歴、キャッシュ、ログ、一時ファイル、旧バージョンの実行ファイルを削除します。',
         wslSection: 'WSL: {{distro}}',
         noCandidates: '削除候補はありません',
         name: '項目',
@@ -339,71 +339,96 @@ export default {
         deleteError: 'クリーンアップに失敗しました',
         item: {
             projects: {
-                label: 'プロジェクト（ワークスペースのパス）',
-                desc: 'ワークスペースのパスごとの会話。一緒に消えるもの: サブエージェントの会話と付随データ、入力履歴の該当行、直近の会話の記録、プロジェクト定義の該当フォルダ。',
+                label: 'プロジェクト',
+                desc: 'ワークスペースのパスごとの会話。消すと再開できません。サブエージェントの会話と付随データ、入力履歴の該当行、直近の会話の記録、プロジェクト定義の該当フォルダも一緒に消えます。',
             },
             'trusted-workspaces': {
-                label: '信頼済みフォルダ（trustedWorkspaces）',
-                desc: 'settings.json の trustedWorkspaces に登録された信頼済みフォルダ。',
+                label: '信頼の記録',
+                desc: '信頼すると答えたフォルダの記録。消すと、次に開いたときに信頼するかを確認されます。',
             },
-            cache: {
-                label: 'cache',
-                desc: 'Agy CLI のキャッシュ（ワークスペースごとの直近の会話など）。',
-            },
-            log: { label: 'log', desc: 'Agy CLI のログ（cli.log が指す最新ログを含む）。' },
-            crashes: { label: 'crashes', desc: 'Agy CLI が生成したクラッシュレポート。' },
             conversations: {
-                label: 'conversations',
-                desc: '保存済みの会話。一緒に消えるもの: その会話の brain、annotations、chapter_titles、voice_chats、browser_recordings、worktrees、会話要約 DB の該当行、要約キャッシュの該当項目。',
+                label: '会話',
+                desc: '過去の会話の記録。消すと再開できません。サブエージェントの会話、圧縮前の控え、成果物、録画、作業用の worktree などの付随データと、会話一覧の該当行も一緒に消えます。',
+            },
+            'conversations-precompact': {
+                label: '残った圧縮前の控え',
+                desc: '会話が無くなった後に残った、圧縮する前の会話の控え。消すと元に戻せません。',
             },
             annotations: {
-                label: 'annotations',
-                desc: '会話が無くなった後に残った注釈データ。',
+                label: '残った注釈',
+                desc: '会話が無くなった後に残った注釈。',
             },
             'chapter-titles': {
-                label: 'chapter_titles',
+                label: '残ったチャプター名',
                 desc: '会話が無くなった後に残ったチャプターのタイトル。',
             },
             'voice-chats': {
-                label: 'voice_chats',
+                label: '残った音声チャット',
                 desc: '会話が無くなった後に残った音声チャットの記録。',
             },
             'browser-recordings': {
-                label: 'browser_recordings',
+                label: '残ったブラウザの録画',
                 desc: '会話が無くなった後に残ったブラウザの録画。',
             },
+            presence: {
+                label: '残った会話のロック',
+                desc: '会話が無くなった後に残った、会話を開いている間のロックファイル。',
+            },
             brain: {
-                label: 'brain',
-                desc: '会話ごとの成果物と作業データ（トランスクリプトを含む）。',
+                label: '成果物と作業データ',
+                desc: '会話ごとの成果物と作業データ。消すと、会話の記録（トランスクリプト）と成果物を開けなくなります。',
             },
             scratch: {
-                label: 'scratch',
-                desc: 'エージェントの作業用ディレクトリ（生成した画像などの出力を含む）。',
+                label: '作業用フォルダ',
+                desc: 'エージェントの作業用のフォルダ。消すと、生成した画像などの出力も失われます。',
             },
             worktrees: {
-                label: 'worktrees',
-                desc: 'サブエージェントが作業に使う Git worktree。一緒に消えるもの: 未コミットの変更。',
+                label: 'サブエージェントの worktree',
+                desc: 'サブエージェントが使う作業用の Git worktree。消すと、未コミットの変更も失われます。',
+            },
+            implicit: {
+                label: '暗黙の操作記録',
+                desc: '会話として保存されない操作の記録。消しても保存済みの会話に影響しません。',
+            },
+            'sidecar-data': {
+                label: 'サイドカーのデータ',
+                desc: 'サイドカー（CLI と一緒に動く補助プログラム）が保存したデータ、ログ、イベントの記録。消すと、サイドカーは保存した内容を失います。',
             },
             'conversation-summaries': {
-                label: 'conversation_summaries.db',
-                desc: '会話一覧（/resume）に使う会話要約データベース。',
+                label: '会話要約データベース',
+                desc: '会話一覧（/resume）と会話の検索に使う要約。',
             },
-            'conversation-summaries-wal': {
-                label: 'conversation_summaries.db-wal',
-                desc: '会話要約 DB の WAL ファイル。',
+            'database-free-space': {
+                label: 'データベースの空き領域',
+                desc: '削除した後もデータベースのファイルに残る空き領域。ファイルを詰め直して小さくします。使用中のデータベースは回収できません。',
             },
-            'conversation-summaries-shm': {
-                label: 'conversation_summaries.db-shm',
-                desc: '会話要約 DB の共有メモリファイル。',
+            history: {
+                label: '入力履歴',
+                desc: '入力したプロンプトとコマンドの記録。消すと、過去の入力を呼び出せなくなります。',
             },
-            history: { label: 'history.jsonl', desc: 'プロンプトとコマンドの入力履歴。' },
+            cache: {
+                label: 'キャッシュ',
+                desc: 'ワークスペースごとの直近の会話などのキャッシュ。',
+            },
+            log: {
+                label: 'ログ',
+                desc: 'Agy CLI の動作の記録。消しても動作に影響しません。',
+            },
+            crashes: {
+                label: 'クラッシュの記録',
+                desc: 'Agy CLI が異常終了したときの記録。消しても動作に影響しません。',
+            },
             'update-lock': {
-                label: 'updater/update.lock',
-                desc: '停止した更新処理が残したロックファイル。',
+                label: '更新のロック',
+                desc: '更新が重なって動かないようにする目印。消しても、導入済みのバージョンに影響しません。',
             },
             'old-binaries': {
-                label: '旧バージョンの agy 実行ファイル（*.old）',
-                desc: '自動更新で退避された旧バージョンの実行ファイル。',
+                label: 'Agy CLI 本体の旧バージョン',
+                desc: '更新で残ったもの。現在のバージョンは残ります。',
+            },
+            'temp-files': {
+                label: '一時ファイル',
+                desc: 'コマンドの隔離実行、プロジェクトの取り込み、ブラウザの録画などで残ったもの。実行中の Agy CLI が使っているものも消えます。',
             },
         },
     },

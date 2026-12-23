@@ -26,6 +26,8 @@ export const GIT_TOOLS_CHANNELS = {
     HISTORY_SCAN: 'git-tools:history-scan',
     COMMIT_SCAN: 'git-tools:commit-scan',
     COMMIT_APPLY: 'git-tools:commit-apply',
+    PUSH_SCAN: 'git-tools:push-scan',
+    PUSH_APPLY: 'git-tools:push-apply',
     REMOTE_SCAN: 'git-tools:remote-scan',
     REMOTE_APPLY: 'git-tools:remote-apply',
     MIRROR_CHECK_GH: 'git-tools:mirror-check-gh',

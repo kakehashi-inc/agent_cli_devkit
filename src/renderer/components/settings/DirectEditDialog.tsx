@@ -223,7 +223,7 @@ export const DirectEditDialog: React.FC<DialogProps> = ({
             >
                 <DialogTitle>{title}</DialogTitle>
                 <DialogContent sx={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-                    <Typography variant='body2' color='text.secondary' sx={{ mb: 1.5, flexShrink: 0 }}>
+                    <Typography variant='body2' color='textSecondary' sx={{ mb: 1.5, flexShrink: 0 }}>
                         {description}
                     </Typography>
                     {editor.mixedEol && (

@@ -19,6 +19,9 @@ import type {
     GitProgress,
     GitPullOutcome,
     GitPullPlan,
+    GitPushOutcome,
+    GitPushProject,
+    GitPushSelection,
     GitRemoteChange,
     GitRemoteOutcome,
     GitRemoteRepo,
@@ -42,6 +45,7 @@ import { applyCommit, scanCommit } from './features/commit';
 import { scanHistory } from './features/history';
 import { checkGh, mirrorTempRoot, runMirror } from './features/mirror';
 import { applyPull, scanPull } from './features/pull';
+import { applyPush, scanPush } from './features/push';
 import { applyRemoteChanges, scanRemote } from './features/remote';
 import { applyReset, scanReset } from './features/reset';
 import { scanStatus } from './features/status';
@@ -245,6 +249,21 @@ export class GitToolsService {
             projects,
             item => item.project.path,
             (exec, item) => applyCommit(exec, item.project, item.items, options)
+        );
+        return { items: result.items.flat(), cancelled: result.cancelled };
+    }
+
+    scanPush(request: GitScanRequest<Record<string, never>>): Promise<GitScanResult<GitPushProject>> {
+        return this.scan(request, (exec, repo) => scanPush(exec, repo));
+    }
+
+    async applyPush(request: GitApplyRequest<GitPushSelection>): Promise<GitApplyResult<GitPushOutcome>> {
+        const result = await this.apply(
+            request.runId,
+            request.env,
+            request.selection,
+            entry => entry.project.path,
+            (exec, entry) => applyPush(exec, entry.project, entry.items)
         );
         return { items: result.items.flat(), cancelled: result.cancelled };
     }

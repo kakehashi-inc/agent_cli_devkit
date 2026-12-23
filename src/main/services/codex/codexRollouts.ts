@@ -29,6 +29,10 @@ export interface RolloutMeta {
     historyBaseRolloutId: string | null;
     // attached_thread のときの forked_from_id（接続先の親スレッド ID）
     attachedParentId: string | null;
+    // スレッドの種類（通常のセッションやサイドチャットなど）
+    threadSource: string | null;
+    // サブエージェントのときの、作った親のスレッド ID（source.subagent.thread_spawn.parent_thread_id）
+    spawnParentId: string | null;
 }
 
 /** session_meta を読む対象のロールアウト。 */
@@ -80,6 +84,10 @@ export function findSessionMeta(text: string, threadId: string): RolloutMeta | n
             cwd: stringOrNull(payload.cwd),
             historyBaseRolloutId: stringOrNull(asObject(payload.history_base)?.thread_id),
             attachedParentId: payload.attached_thread === true ? stringOrNull(payload.forked_from_id) : null,
+            threadSource: stringOrNull(payload.thread_source),
+            spawnParentId: stringOrNull(
+                asObject(asObject(asObject(payload.source)?.subagent)?.thread_spawn)?.parent_thread_id
+            ),
         };
     }
     return null;

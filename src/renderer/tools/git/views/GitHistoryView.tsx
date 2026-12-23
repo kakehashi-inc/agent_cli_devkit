@@ -127,7 +127,7 @@ const HistorySection: React.FC<GitSectionProps> = ({ environment, registeredRoot
                             onChange={event => setSince(event.target.value)}
                             slotProps={{ inputLabel: { shrink: true } }}
                         />
-                        <Typography color='text.secondary'>〜</Typography>
+                        <Typography color='textSecondary'>〜</Typography>
                         <TextField
                             type='date'
                             size='small'
@@ -168,7 +168,7 @@ const HistorySection: React.FC<GitSectionProps> = ({ environment, registeredRoot
                         {failed.map(repo => (
                             <Box key={repo.repo.path} sx={{ mb: 1 }}>
                                 <RepoName relative={repo.repo.relative} path={repo.repo.path} />
-                                <GitIssueLines issues={repo.issues} color='error.main' />
+                                <GitIssueLines issues={repo.issues} color='error' />
                             </Box>
                         ))}
                         {result.items.length > 0 && (
@@ -200,7 +200,7 @@ const HistorySection: React.FC<GitSectionProps> = ({ environment, registeredRoot
                                     onChange={event => setKeyword(event.target.value)}
                                 />
                                 <Box sx={{ flexGrow: 1 }} />
-                                <Typography variant='body2' color='text.secondary'>
+                                <Typography variant='body2' color='textSecondary'>
                                     {t('gitTools.history.count', { count: merged.length })}
                                 </Typography>
                                 <Tooltip title={saved ? t('gitTools.history.saved') : ''}>
@@ -224,7 +224,7 @@ const HistorySection: React.FC<GitSectionProps> = ({ environment, registeredRoot
                             </Alert>
                         )}
                         {result.items.length > 0 && merged.length === 0 && (
-                            <Typography variant='body2' color='text.secondary'>
+                            <Typography variant='body2' color='textSecondary'>
                                 {t('gitTools.history.noCommits')}
                             </Typography>
                         )}

@@ -1,3 +1,4 @@
+import { DATABASE_COMPACTION_CLEANUP_KEY } from '../../../../shared/agents/databaseCompaction';
 import type {
     AgentEnvironment,
     CleanupCandidate,
@@ -9,14 +10,19 @@ import type {
 } from '../../../../shared/agents/types';
 import { isSafePathSegment } from '../fs/archiveEntryPath';
 import { createSqliteStore } from '../sqlite/createSqliteStore';
+import {
+    compactSelectedDatabases,
+    createDatabaseCompactionHandler,
+    type CompactionDatabase,
+} from '../sqlite/databaseCompaction';
 import { HomeFs } from '../wsl/HomeFs';
 import { WslDetector } from '../wsl/WslDetector';
+import { withLocations } from './candidateLocation';
 import { createCleanupProbe, type CleanupProbe } from './CleanupProbe';
 import { listHandled, removeHandled, type CleanupBlock, type CleanupHandler } from './handledCleanup';
 import {
     candidateTextKeys,
     deleteResolvedChildren,
-    homePath,
     removeHomeTargets,
     resolveChildren,
     toBlockedCandidate,
@@ -51,6 +57,8 @@ interface Options {
     afterDelete?: Record<string, CleanupAfterDelete>;
     // 候補キーごとの、環境によって行に添える注記を返す処理。この環境で使えない候補（blocked）には使わない。
     notices?: Record<string, (env: AgentEnvironment) => Promise<CleanupBlock | null>>;
+    // 空き領域を回収する候補（DATABASE_COMPACTION_CLEANUP_KEY）の対象になり得るデータベース。存在しないものを含んでよい。
+    databases?: (probe: CleanupProbe) => Promise<CompactionDatabase[]>;
 }
 
 /**
@@ -59,17 +67,27 @@ interface Options {
  * handlers を指定した候補は、ハンドラーが子要素の一覧と削除を行う（CLI 経由の削除など）。
  * その子要素は走査のたびにハンドラーで一覧し、一覧できなかった場合は対象なしとして扱う。
  * afterDelete を指定した候補は、子要素を消した後に付随するものを片付ける。
+ * databases を指定すると、空き領域を回収する候補を扱い、ほかの候補の削除がすべて終わった後に回収する。
  * 削除は OS のファイルロックなどで消せないものを飛ばして続け、残ったパスを CleanupEnvReport.failedPaths で報告する。
  * 使用中の可能性がある子要素は、利用者が削除を承認したもの（CleanupSelection.approvedChildren）だけを削除する。
  */
 export class AgentCleanupManager {
     private readonly validKeys: Set<string>;
+    // 空き領域を回収する候補のハンドラー（databases を指定した場合だけ）。
+    private readonly compaction: CleanupHandler | undefined;
 
     constructor(
         private readonly detector: WslDetector,
         private readonly options: Options
     ) {
         this.validKeys = new Set(options.candidates.map(candidate => candidate.key));
+        const { databases } = options;
+        this.compaction = databases
+            ? createDatabaseCompactionHandler({
+                  store: env => createSqliteStore(env, detector),
+                  databases: env => databases(createCleanupProbe(env, detector)),
+              })
+            : undefined;
     }
 
     private nativeLabel(): string {
@@ -93,18 +111,7 @@ export class AgentCleanupManager {
     }
 
     private handlerFor(spec: CleanupCandidateSpec): CleanupHandler | undefined {
-        return this.options.handlers?.[spec.key];
-    }
-
-    /** ホーム相対のロックファイルが他から保持されているか。判定できない場合は保持中とみなす。 */
-    private async isLockHeld(probe: CleanupProbe, rel: string): Promise<boolean> {
-        try {
-            const [state] = await probe.lockStates([await homePath(probe, rel)]);
-            return state === 'held';
-        } catch (error) {
-            console.error(`Failed to check lock file ${rel}:`, error);
-            return true;
-        }
+        return spec.key === DATABASE_COMPACTION_CLEANUP_KEY ? this.compaction : this.options.handlers?.[spec.key];
     }
 
     async getEnvironments(): Promise<{ env: AgentEnvironment; label: string }[]> {
@@ -161,7 +168,6 @@ export class AgentCleanupManager {
             let exists = await fs.exists(rel);
             // リンクのディレクトリは配下が管理対象の外にあり得るため、候補にしない（削除もしない）。
             if (exists && spec.kind !== 'file' && (await fs.isLink(rel))) exists = false;
-            if (exists && spec.lockFile && (await this.isLockHeld(probe, rel))) exists = false;
             const stats = exists
                 ? spec.kind === 'file'
                     ? await fs.fileStats(rel)
@@ -194,7 +200,7 @@ export class AgentCleanupManager {
         return {
             env,
             label: env.kind === 'wsl' ? (env.distro ?? 'WSL') : this.nativeLabel(),
-            candidates,
+            candidates: withLocations(candidates, this.options.candidates, env),
         };
     }
 
@@ -238,7 +244,7 @@ export class AgentCleanupManager {
         const failedPaths: string[] = [];
         const approvedOf = (key: string) => this.safeNames(selection.approvedChildren?.[key]);
         for (const key of selection.dirs) {
-            if (!this.validKeys.has(key)) continue;
+            if (!this.validKeys.has(key) || key === DATABASE_COMPACTION_CLEANUP_KEY) continue;
             const spec = this.options.candidates.find(candidate => candidate.key === key);
             if (!spec) continue;
             const handler = this.handlerFor(spec);
@@ -252,10 +258,6 @@ export class AgentCleanupManager {
                 continue;
             }
             const rel = this.rel(spec);
-            if (spec.lockFile && (await this.isLockHeld(probe, rel))) {
-                skipped.push(key);
-                continue;
-            }
             const childNames = await this.childNamesForAfterDelete(fs, spec);
             const [removed] = await removeHomeTargets(
                 probe,
@@ -268,6 +270,7 @@ export class AgentCleanupManager {
         }
         for (const spec of this.options.candidates) {
             if (!spec.expandable || !spec.childKind || selection.dirs.includes(spec.key)) continue;
+            if (spec.key === DATABASE_COMPACTION_CLEANUP_KEY) continue;
             const selected = selection.childSelections?.[spec.key] ?? [];
             if (selected.length === 0) continue;
             const handler = this.handlerFor(spec);
@@ -304,6 +307,7 @@ export class AgentCleanupManager {
             });
             skipped.push(...(await this.runAfterDelete(spec, env, probe, names, failedPaths)));
         }
+        if (this.compaction) skipped.push(...(await compactSelectedDatabases(this.compaction, env, selection)));
         const report = await this.scan(env);
         if (skipped.length > 0) report.skipped = skipped;
         if (failedPaths.length > 0) report.failedPaths = failedPaths;

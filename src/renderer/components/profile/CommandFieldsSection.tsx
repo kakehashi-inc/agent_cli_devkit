@@ -157,7 +157,7 @@ export const CommandFieldsSection: React.FC<ProfileSectionProps<CommandFieldsSec
                                 onChange={value => setDraft(field.key, value)}
                             />
                             {current?.unsupported && (
-                                <Typography variant='caption' color='warning.main'>
+                                <Typography variant='caption' color='warning'>
                                     {t('common.profile.commandUnsupported')}
                                 </Typography>
                             )}

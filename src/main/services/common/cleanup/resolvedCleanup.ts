@@ -10,14 +10,6 @@ import type {
 import type { CleanupProbe } from './CleanupProbe';
 import type { CleanupBlock } from './handledCleanup';
 
-/**
- * 子要素を削除しない理由。
- * - 'in-use': 使用中（ロック保持中・実行中など）。画面に表示し、選択できないようにする。ただし使用中の可能性があるだけで
- *   断定できないもの（inUseSessions のあるもの）は、利用者が削除を承認した場合に削除する。
- * - 'ineligible': 日時などの条件を満たさない。画面には表示しない。
- */
-export type ChildExclusion = 'in-use' | 'ineligible';
-
 /** リゾルバが解決した子要素（環境内の実パス付き）。 */
 export interface ResolvedChild {
     // 候補内で一意の識別子
@@ -34,16 +26,15 @@ export interface ResolvedChild {
     type: 'file' | 'dir' | 'link';
     size: number;
     fileCount: number;
-    excluded?: ChildExclusion;
 }
 
 /** 画面表示用の候補に組み立てる子要素（リゾルバ・ハンドラーが返したもの）。 */
 export type CandidateSource = Pick<
     ResolvedChild,
-    'name' | 'displayName' | 'pathUnknown' | 'badges' | 'size' | 'fileCount' | 'excluded'
+    'name' | 'displayName' | 'pathUnknown' | 'badges' | 'size' | 'fileCount'
 > & {
     sizeUnknown?: boolean;
-    // 使用中の可能性があると判定した根拠（あれば、承認されたときに削除する）
+    // 使用中の可能性があると判定した根拠（あれば、承認されたときだけ削除する）
     inUseSessions?: CleanupInUseSession[];
     // 中身のうち使用中の可能性があるものの件数
     inUseParts?: number;
@@ -58,31 +49,51 @@ export type CandidateSource = Pick<
 };
 
 /**
- * 候補の子要素を環境ごとに解決する。名前・場所・中身・日時・ロックで対象を特定し、
- * 条件を満たさないものや使用中のものは excluded を付けて返す。削除の直前にも呼び直して再判定する。
+ * 候補の子要素を環境ごとに解決する。名前・場所・中身で対象を特定し、削除できるものだけを返す。
+ * 削除の直前にも呼び直して、対象を特定し直す。
  */
 export type CleanupResolver = (probe: CleanupProbe) => Promise<ResolvedChild[]>;
 
 export const MINUTE_MS = 60_000;
-export const HOUR_MS = 60 * MINUTE_MS;
-export const DAY_MS = 24 * HOUR_MS;
 
 /** ホーム相対パス（区切りは '/'）を環境内の絶対パスにする。 */
 export async function homePath(probe: CleanupProbe, rel: string): Promise<string> {
     return probe.join(await probe.homeDir(), ...rel.split('/'));
 }
 
-/** 日時 timeMs から thresholdMs 以上経過しているか。日時が不明（0 以下）や未来の場合は false。 */
-export function isOlderThan(timeMs: number, thresholdMs: number, now: number): boolean {
-    return timeMs > 0 && now - timeMs >= thresholdMs;
+/** 環境の中の、一覧するフォルダーの絶対パスを求める処理。 */
+export type CleanupDirs = (probe: CleanupProbe) => Promise<string[]>;
+
+/** OS の一時フォルダの直下を一覧する。 */
+export const inTempDirs: CleanupDirs = probe => probe.tempDirs();
+
+/** ホーム相対パス（区切りは '/'）のフォルダーの直下を一覧する。 */
+export function inHomeDirs(...rels: string[]): CleanupDirs {
+    return probe => Promise.all(rels.map(rel => homePath(probe, rel)));
 }
 
 /**
- * Unix 時刻（ナノ秒）の 10 進文字列をエポックミリ秒に変換する。
- * Number では精度が足りないため、末尾 6 桁（1 ミリ秒未満の部分）を落として変換する。
+ * フォルダー直下のエントリのうち、名前が matches を満たす実行ユーザーのものを子要素にするリゾルバ。
+ * リンクはリンク自体だけを外す。同じ名前が複数のフォルダーにある場合は、2 つ目からパスを識別子にする。
  */
-export function nanosToMs(nanos: string): number {
-    return /^\d{7,}$/.test(nanos) ? Number(nanos.slice(0, -6)) : 0;
+export function entriesResolver(dirs: CleanupDirs, matches: (name: string) => boolean): CleanupResolver {
+    return async probe => {
+        const children = new Map<string, ResolvedChild>();
+        for (const dir of await dirs(probe)) {
+            for (const entry of await probe.list(dir, matches)) {
+                if (!entry.ownedBySelf) continue;
+                const name = children.has(entry.name) ? entry.path : entry.name;
+                children.set(name, {
+                    name,
+                    path: entry.path,
+                    type: entry.type === 'other' ? 'link' : entry.type,
+                    size: entry.size,
+                    fileCount: entry.fileCount,
+                });
+            }
+        }
+        return [...children.values()];
+    };
 }
 
 /** リゾルバを実行する。失敗した場合はログを残して空配列（対象なし）を返す。 */
@@ -103,11 +114,10 @@ export async function resolveChildren(
 /** 候補の定義のうち、画面の表示に使う文言のキーと種類を候補へ引き継ぐ。 */
 export function candidateTextKeys(
     spec: CleanupCandidateSpec
-): Pick<CleanupCandidate, 'confirmWarningKey' | 'noticeKey' | 'editsFileOnly' | 'kind'> {
+): Pick<CleanupCandidate, 'confirmWarningKey' | 'noticeKey' | 'kind'> {
     return {
         ...(spec.confirmWarningKey ? { confirmWarningKey: spec.confirmWarningKey } : {}),
         ...(spec.noticeKey ? { noticeKey: spec.noticeKey } : {}),
-        ...(spec.editsFileOnly ? { editsFileOnly: true } : {}),
         ...(spec.kind ? { kind: spec.kind } : {}),
     };
 }
@@ -131,16 +141,14 @@ export function toBlockedCandidate(spec: CleanupCandidateSpec, block: CleanupBlo
 
 /**
  * 解決済みの子要素から画面表示用の候補を組み立てる。
- * サイズ・件数は削除できる子要素だけの合計とし、使用中の子要素は inUse を付けて表示する。
- * 削除できる子要素か、承認すれば削除できる使用中の可能性がある子要素（inUseSessions のあるもの）があれば候補にする。
+ * サイズ・件数は、承認しなくても削除できる子要素（inUseSessions の無いもの）だけの合計とする。
  */
 export function toResolvedCandidate(
     spec: CleanupCandidateSpec,
     resolved: readonly CandidateSource[]
 ): CleanupCandidate {
-    const visible = resolved.filter(child => child.excluded !== 'ineligible');
-    const deletable = visible.filter(child => !child.excluded);
-    const children: CleanupChild[] = visible
+    const deletable = resolved.filter(child => !child.inUseSessions?.length);
+    const children: CleanupChild[] = resolved
         .map(child => ({
             name: child.name,
             ...(child.displayName ? { displayName: child.displayName } : {}),
@@ -153,16 +161,13 @@ export function toResolvedCandidate(
             fileCount: child.fileCount,
             ...(child.sizeUnknown ? { sizeUnknown: true } : {}),
             ...(child.orphan ? { orphan: true } : {}),
-            ...(child.excluded === 'in-use' ? { inUse: true } : {}),
-            ...(child.excluded === 'in-use' && child.inUseParts ? { inUseParts: child.inUseParts } : {}),
-            ...(child.excluded === 'in-use' && child.inUseSessions?.length
-                ? { inUseSessions: child.inUseSessions }
-                : {}),
+            ...(child.inUseParts ? { inUseParts: child.inUseParts } : {}),
+            ...(child.inUseSessions?.length ? { inUseSessions: child.inUseSessions } : {}),
         }))
         .sort((a, b) => b.size - a.size);
     return {
         key: spec.key,
-        exists: deletable.length > 0 || children.some(child => child.inUseSessions !== undefined),
+        exists: children.length > 0,
         size: deletable.reduce((sum, child) => sum + child.size, 0),
         fileCount: deletable.reduce((sum, child) => sum + child.fileCount, 0),
         defaultChecked: spec.defaultChecked,
@@ -175,12 +180,10 @@ export function toResolvedCandidate(
 }
 
 /**
- * 子要素を解決し直したうえで、選択されたもののうち削除できるものだけを削除し、
- * 削除しようとして削除できなかった子要素名を返す。
- * - names='all'（候補全体の選択）: 削除できるものすべてを削除する。使用中のもの（画面で選択できないもの）と
- *   条件を満たさないもの（画面に出していないもの）は削除の対象ではないため、黙って残す。
- * - names=名前の配列（個別選択）: 選択された名前だけを対象とし、選択後に使用中・条件外になったものは報告する。
- *   解決結果に無い名前（既に無いもの・対象外のもの）は何もしない。
+ * 子要素を解決し直したうえで、選択されたものを削除し、削除できなかった子要素名を返す。
+ * - names='all'（候補全体の選択）: すべてを削除する。
+ * - names=名前の配列（個別選択）: 選択された名前だけを削除する。解決結果に無い名前（既に無いもの・対象外のもの）は
+ *   何もしない。
  * OS のファイルロックなどで削除できずに残ったパスを failedPaths に追加する。
  */
 export async function deleteResolvedChildren(
@@ -200,15 +203,7 @@ export async function deleteResolvedChildren(
     }
     const wanted = names === 'all' ? null : new Set(names);
     const skipped: string[] = [];
-    const targets: ResolvedChild[] = [];
-    for (const child of resolved) {
-        if (wanted && !wanted.has(child.name)) continue;
-        if (child.excluded === 'in-use' || (child.excluded === 'ineligible' && wanted)) {
-            if (wanted) skipped.push(child.name);
-            continue;
-        }
-        if (!child.excluded) targets.push(child);
-    }
+    const targets = resolved.filter(child => !wanted || wanted.has(child.name));
     const left = await probe.removeReporting(targets.map(child => ({ path: child.path, type: child.type })));
     targets.forEach((child, i) => {
         if (left[i].length > 0) {

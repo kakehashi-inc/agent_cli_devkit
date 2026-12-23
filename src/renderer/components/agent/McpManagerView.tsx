@@ -212,7 +212,7 @@ const McpSection: React.FC<SectionProps> = ({ agentId, api, info, onNotify, relo
                                 </Typography>
                                 <McpServerNotes server={server} />
                                 {server.disabledInEntry && (
-                                    <Typography variant='caption' color='warning.main' sx={{ display: 'block' }}>
+                                    <Typography variant='caption' color='warning' sx={{ display: 'block' }}>
                                         {t(`${agentId}.mcp.disabledInEntry`)}
                                     </Typography>
                                 )}
@@ -260,10 +260,10 @@ const McpSection: React.FC<SectionProps> = ({ agentId, api, info, onNotify, relo
     return (
         <Box sx={{ mb: 4 }}>
             <Paper sx={{ p: 2, mb: 2 }}>
-                <Typography variant='body2' color='text.secondary' sx={{ mb: 0.5 }}>
+                <Typography variant='body2' color='textSecondary' sx={{ mb: 0.5 }}>
                     {t(`${agentId}.mcp.configPath`)}: {info.configPath}
                 </Typography>
-                <Typography variant='body2' color='text.secondary'>
+                <Typography variant='body2' color='textSecondary'>
                     {t(`${agentId}.mcp.disabledConfigPath`)}: {info.disabledConfigPath}
                 </Typography>
             </Paper>
@@ -286,7 +286,7 @@ const McpSection: React.FC<SectionProps> = ({ agentId, api, info, onNotify, relo
                         <Typography variant='subtitle1' sx={{ mb: 1 }}>
                             {t(`${agentId}.mcp.enabledServers`)}
                             {enabledServers.length > 0 && (
-                                <Typography variant='caption' color='text.secondary' sx={{ ml: 2 }}>
+                                <Typography variant='caption' color='textSecondary' sx={{ ml: 2 }}>
                                     ({t(`${agentId}.mcp.dragToReorder`)})
                                 </Typography>
                             )}
@@ -309,7 +309,7 @@ const McpSection: React.FC<SectionProps> = ({ agentId, api, info, onNotify, relo
                         <Typography variant='subtitle1' sx={{ mb: 1 }}>
                             {t(`${agentId}.mcp.disabledServers`)}
                             {disabledServers.length > 0 && (
-                                <Typography variant='caption' color='text.secondary' sx={{ ml: 2 }}>
+                                <Typography variant='caption' color='textSecondary' sx={{ ml: 2 }}>
                                     ({t(`${agentId}.mcp.dragToReorder`)})
                                 </Typography>
                             )}

@@ -25,24 +25,23 @@ export function needsApproval(child: CleanupChild): boolean {
     return (child.inUseSessions?.length ?? 0) > 0;
 }
 
-/** 選択できる子要素か（使用中の子要素は、削除の確認で問い合わせるものだけを選択できる）。 */
-export function isSelectableChild(child: CleanupChild): boolean {
-    return child.inUse !== true || needsApproval(child);
-}
-
 /** 子要素の表示名（無ければ識別子）。 */
 function childLabel(child: CleanupChild): string {
     return child.displayName ?? child.name;
 }
 
+/** 階層の子要素を親が先の順で平らにする。 */
+export function flattenChildren(children: readonly CleanupChild[]): CleanupChild[] {
+    return children.flatMap(child => [child, ...flattenChildren(child.children ?? [])]);
+}
+
 /** 子要素の名前と、パス不明の印、状態の表示。 */
-export const CleanupChildName: React.FC<{ child: CleanupChild; selectable: boolean }> = ({ child, selectable }) => {
+export const CleanupChildName: React.FC<{ child: CleanupChild }> = ({ child }) => {
     const { t } = useTranslation();
     return (
         <>
             <Typography
                 variant='body2'
-                color={selectable ? undefined : 'text.disabled'}
                 sx={{ fontFamily: 'monospace', wordBreak: 'break-all', whiteSpace: 'pre-line' }}
             >
                 {childLabel(child)}
@@ -82,7 +81,7 @@ export const CleanupCandidateNotice: React.FC<{ candidate: CleanupCandidate }> =
     return (
         <Typography
             variant='caption'
-            color={candidate.blocked ? 'warning.main' : 'text.secondary'}
+            color={candidate.blocked ? 'warning' : 'textSecondary'}
             component='div'
             sx={{ mt: 0.5 }}
         >
@@ -115,7 +114,8 @@ export interface CleanupOutcome {
 }
 
 /**
- * 選択した項目が削除後の一覧に残っているかを調べる。全体を選んだ展開可能な候補は、選択できる子要素を項目として数える。
+ * 選択した項目が削除後の一覧に残っているかを調べる。全体を選んだ展開可能な候補は、子要素を項目として数える。
+ * 個別の選択は、階層のある子要素の下の階層も対象にする。
  * labelOf は子要素を持たない候補の表示名を返す。
  */
 export function cleanupOutcome(
@@ -129,11 +129,11 @@ export function cleanupOutcome(
     for (const candidate of before) {
         const current = after.find(item => item.key === candidate.key);
         const whole = dirs.has(candidate.key);
-        const selected = (candidate.children ?? []).filter(child =>
-            whole ? isSelectableChild(child) : children[candidate.key]?.has(child.name)
-        );
+        const selected = whole
+            ? (candidate.children ?? [])
+            : flattenChildren(candidate.children ?? []).filter(child => children[candidate.key]?.has(child.name));
         if (selected.length > 0) {
-            const remaining = new Set((current?.children ?? []).map(child => child.name));
+            const remaining = new Set(flattenChildren(current?.children ?? []).map(child => child.name));
             for (const child of selected) {
                 if (remaining.has(child.name)) outcome.left.push(childLabel(child));
                 else outcome.removed += 1;
@@ -332,7 +332,7 @@ export const ApprovalList: React.FC<{
                                 <Typography
                                     key={session.id}
                                     variant='caption'
-                                    color='text.secondary'
+                                    color='textSecondary'
                                     component='div'
                                     sx={{ pl: 4.5, wordBreak: 'break-all' }}
                                 >

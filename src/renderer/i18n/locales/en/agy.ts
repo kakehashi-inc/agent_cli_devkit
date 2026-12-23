@@ -328,7 +328,7 @@ export default {
     cleanup: {
         title: 'Agy CLI Cleanup',
         description:
-            'Delete cache, logs, crash data, history, and conversations under ~/.gemini/antigravity-cli, plus old agy executables moved aside by auto-update.',
+            'Delete Agy CLI conversations and related data, history, cache, logs, temporary files, and old executables.',
         wslSection: 'WSL: {{distro}}',
         noCandidates: 'No cleanup targets found',
         name: 'Item',
@@ -343,71 +343,96 @@ export default {
         deleteError: 'Cleanup failed',
         item: {
             projects: {
-                label: 'Projects (workspace paths)',
-                desc: 'Conversations per workspace path. Also deleted: subagent conversations and related data, matching input history lines, the latest conversation record, and that folder in project definitions.',
+                label: 'Projects',
+                desc: 'Conversations per workspace path. Once deleted, they cannot be resumed. Subagent conversations and related data, matching input history lines, the latest conversation record, and that folder in project definitions are deleted too.',
             },
             'trusted-workspaces': {
-                label: 'Trusted folders (trustedWorkspaces)',
-                desc: 'Trusted folders listed in trustedWorkspaces of settings.json.',
+                label: 'Trust records',
+                desc: 'Folders you chose to trust. Once deleted, you are asked again the next time you open the folder.',
             },
-            cache: {
-                label: 'cache',
-                desc: 'Agy CLI cache, such as the latest conversation per workspace.',
-            },
-            log: { label: 'log', desc: 'Agy CLI logs, including the latest log that cli.log points to.' },
-            crashes: { label: 'crashes', desc: 'Crash reports produced by Agy CLI.' },
             conversations: {
-                label: 'conversations',
-                desc: 'Saved conversations. Also deleted: brain, annotations, chapter_titles, voice_chats, browser_recordings, and worktrees of the conversation, its rows in the conversation summary database, and its entry in the summary cache.',
+                label: 'Conversations',
+                desc: 'Records of past conversations. Once deleted, they cannot be resumed. Subagent conversations, pre-compact backups, outputs, recordings, worktrees, and other related data are deleted too, along with their rows in the conversation list.',
+            },
+            'conversations-precompact': {
+                label: 'Leftover pre-compact backups',
+                desc: 'Backups from before compaction whose conversation is gone. Once deleted, they cannot be recovered.',
             },
             annotations: {
-                label: 'annotations',
-                desc: 'Annotation data left after its conversation is gone.',
+                label: 'Leftover annotations',
+                desc: 'Annotations left after their conversation is gone.',
             },
             'chapter-titles': {
-                label: 'chapter_titles',
+                label: 'Leftover chapter titles',
                 desc: 'Chapter titles left after their conversation is gone.',
             },
             'voice-chats': {
-                label: 'voice_chats',
+                label: 'Leftover voice chats',
                 desc: 'Voice chat records left after their conversation is gone.',
             },
             'browser-recordings': {
-                label: 'browser_recordings',
+                label: 'Leftover browser recordings',
                 desc: 'Browser recordings left after their conversation is gone.',
             },
+            presence: {
+                label: 'Leftover conversation locks',
+                desc: 'Lock files for open conversations, left after their conversation is gone.',
+            },
             brain: {
-                label: 'brain',
-                desc: 'Outputs and work data per conversation, including transcripts.',
+                label: 'Outputs and work data',
+                desc: 'Outputs and work data per conversation. Once deleted, transcripts and outputs can no longer be opened.',
             },
             scratch: {
-                label: 'scratch',
-                desc: 'Agent work directories, including output such as generated images.',
+                label: 'Work folders',
+                desc: 'Work folders used by the agent. Outputs such as generated images are lost too.',
             },
             worktrees: {
-                label: 'worktrees',
-                desc: 'Git worktrees that subagents work in. Also deleted: uncommitted changes.',
+                label: 'Subagent worktrees',
+                desc: 'Git worktrees that subagents work in. Uncommitted changes are lost too.',
+            },
+            implicit: {
+                label: 'Implicit activity records',
+                desc: 'Records of activity that is not saved as a conversation. Deleting them does not affect saved conversations.',
+            },
+            'sidecar-data': {
+                label: 'Sidecar data',
+                desc: 'Data, logs, and event records saved by sidecars (helper programs that run with the CLI). Once deleted, sidecars lose what they saved.',
             },
             'conversation-summaries': {
-                label: 'conversation_summaries.db',
-                desc: 'Conversation summary database used by the conversation list (/resume).',
+                label: 'Conversation summary database',
+                desc: 'Summaries used by the conversation list (/resume) and conversation search.',
             },
-            'conversation-summaries-wal': {
-                label: 'conversation_summaries.db-wal',
-                desc: 'Conversation summary database write-ahead log.',
+            'database-free-space': {
+                label: 'Free space in databases',
+                desc: 'Unused space that stays in database files after deletion. The files are compacted to make them smaller. Databases in use cannot be compacted.',
             },
-            'conversation-summaries-shm': {
-                label: 'conversation_summaries.db-shm',
-                desc: 'Conversation summary database shared-memory file.',
+            history: {
+                label: 'Input history',
+                desc: 'Prompts and commands you entered. Once deleted, past input can no longer be recalled.',
             },
-            history: { label: 'history.jsonl', desc: 'Prompt and command input history.' },
+            cache: {
+                label: 'Cache',
+                desc: 'Cache such as the latest conversation per workspace.',
+            },
+            log: {
+                label: 'Logs',
+                desc: 'Records of Agy CLI activity. Deleting them does not affect how Agy CLI works.',
+            },
+            crashes: {
+                label: 'Crash records',
+                desc: 'Records written when Agy CLI ended abnormally. Deleting them does not affect how Agy CLI works.',
+            },
             'update-lock': {
-                label: 'updater/update.lock',
-                desc: 'Lock files left by a stopped update.',
+                label: 'Update lock',
+                desc: 'Marker that keeps updates from running at the same time. Deleting it does not affect the installed version.',
             },
             'old-binaries': {
-                label: 'Old agy executables (*.old)',
-                desc: 'Old versions of the executable moved aside by auto-update.',
+                label: 'Old Agy CLI versions',
+                desc: 'Left over after updates. The current version is kept.',
+            },
+            'temp-files': {
+                label: 'Temporary files',
+                desc: 'Left over from isolated command runs, project imports, browser recordings, and more. Files a running Agy CLI is using are deleted too.',
             },
         },
     },

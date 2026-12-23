@@ -1,7 +1,6 @@
 // ブランチ整理: リモートから消えたブランチと、リモートに無いブランチを探し、既定ブランチに取り込み済みかを添えて削除する
 import type {
     GitBranchCandidate,
-    GitBranchCommit,
     GitBranchDeletion,
     GitBranchOutcome,
     GitBranchProject,
@@ -10,7 +9,7 @@ import type {
     GitRepoRef,
 } from '../../../../../shared/tools/git/types';
 import { firstLine, NETWORK_TIMEOUT_MS, type GitExecResult, type GitExecutor } from '../exec/GitExecutor';
-import { parseSubmoduleStatus } from '../gitParsers';
+import { COMMIT_SUMMARY_ARGS, parseCommitSummaries, parseSubmoduleStatus } from '../gitParsers';
 import { hasGitmodules, listRemotes } from '../gitRepoOps';
 
 // 未取り込みのコミットとして返す最大の件数
@@ -58,18 +57,11 @@ async function checkMerged(exec: GitExecutor, repo: string, branchRef: string, b
         '--right-only',
         '--no-merges',
         `--max-count=${UNMERGED_COMMITS_LIMIT + 1}`,
-        '--date=format:%Y-%m-%d %H:%M',
-        '--format=%h%x1f%ad%x1f%s',
+        ...COMMIT_SUMMARY_ARGS,
         `${base}...${branchRef}`,
     ]);
     if (log.code !== 0) return failed(log);
-    const commits: GitBranchCommit[] = log.stdout
-        .split(/\r?\n/)
-        .filter(Boolean)
-        .map(line => {
-            const [hash = '', date = '', subject = ''] = line.split('\x1f');
-            return { hash, date, subject };
-        });
+    const commits = parseCommitSummaries(log.stdout);
     const merged: MergeCheck = { merged: true, unmergedCommits: [], unmergedTruncated: false, mergeIssue: null };
     if (commits.length === 0) return merged;
 

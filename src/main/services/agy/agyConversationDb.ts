@@ -10,6 +10,9 @@ import {
 const SUMMARY_BUSY_TIMEOUT_MS = 2000;
 const SUMMARY_TABLE = 'conversation_summaries';
 const SUMMARY_FTS_TABLE = 'conversations_fts';
+// サブエージェントの会話と親の会話の対応。
+const PARENTS_TABLE = 'conversation_parents';
+const SUMMARY_TABLES = [SUMMARY_TABLE, SUMMARY_FTS_TABLE, PARENTS_TABLE];
 const METADATA_QUERY: SqlStatement = {
     sql: `SELECT typeof(data) AS type, hex(data) AS data FROM trajectory_metadata_blob WHERE id = 'main'`,
 };
@@ -56,8 +59,8 @@ export async function removeAgySummaryRows(
             async reader => {
                 const [present] = await reader.queryAll([
                     {
-                        sql: `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (?, ?)`,
-                        params: [SUMMARY_TABLE, SUMMARY_FTS_TABLE],
+                        sql: `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (${inPlaceholders(SUMMARY_TABLES)})`,
+                        params: SUMMARY_TABLES,
                     },
                 ]);
                 const tables = present.map(row => String(row.name));

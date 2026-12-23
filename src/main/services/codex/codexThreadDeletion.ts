@@ -4,22 +4,23 @@ import { withBom } from '../common/fs/atomicFile';
 import type { HomeFs } from '../common/wsl/HomeFs';
 import { readRolloutMetas, removeJsonlEntries } from './codexRollouts';
 import {
+    deleteTargetsIn,
     deleteThreadRows,
+    MESSAGE_BOARD_TABLES,
+    ROLLOUT_IMAGES_DELETES,
     THREAD_DATA_DELETES,
     THREAD_HISTORY_DELETES,
     THREAD_STATE_DELETES,
     type DbDeleteFailure,
+    type ThreadLink,
 } from './codexStateDb';
+import { ancestorsOf, listFilesOfThreads, VISUALIZATION_DEPTH, VISUALIZATIONS_DIR } from './codexThreadFiles';
 import type { CodexCleanupContext, ThreadLayout } from './codexThreadLayout';
 
 const SESSION_INDEX_REL = `${CODEX_DIR}/session_index.jsonl`;
 const HISTORY_REL = `${CODEX_DIR}/history.jsonl`;
-const SHELL_SNAPSHOTS_DIR = 'shell_snapshots';
-const THREAD_WRITER_LOCKS_DIR = 'thread-writer-locks';
-const VISUALIZATIONS_DIR = 'visualizations';
-// visualizations/YYYY/MM/DD/<スレッド ID> の深さ。
-const VISUALIZATION_DEPTH = 4;
-const LOCK_SUFFIX = '.lock';
+// 親のセッションに保存されたサイドチャットの種類。
+const SIDE_CHAT_SOURCE = 'tui_side_chat';
 // 書き込みの直前に内容が変わった場合に読み直す回数。
 const WRITE_ATTEMPTS = 2;
 
@@ -39,27 +40,57 @@ export interface ThreadReference {
     to: string;
 }
 
+/** スレッド間の関係。 */
+export interface ThreadRelations {
+    // 参照先が残っていないと使えなくなる関係
+    references: ThreadReference[];
+    // 親と一緒に消す関係
+    links: ThreadLink[];
+}
+
 /**
- * セッションファイルの session_meta と threads の行から、スレッド間の参照を集める。読めないファイルは飛ばす。
- * 履歴を引き継ぐ元（history_base）と、接続された親（attached_thread の forked_from_id、threads.attached_thread_parent_id）が対象。
+ * セッションファイルの session_meta と DB の行から、スレッド間の関係を集める。読めないファイルは飛ばす。
+ * - 参照: 履歴を引き継ぐ元（history_base）と、接続された親（attached_thread の forked_from_id、
+ *   threads.attached_thread_parent_id）。
+ * - 親と一緒に消すもの: サブエージェント（thread_spawn_edges、行が無ければ session_meta の source）と、
+ *   親に接続されたサイドチャット。
  */
-async function readThreadReferences(context: CodexCleanupContext, layout: ThreadLayout): Promise<ThreadReference[]> {
+async function readThreadRelations(context: CodexCleanupContext, layout: ThreadLayout): Promise<ThreadRelations> {
     const ownerOfRollout = new Map(layout.rollouts.map(rollout => [rollout.rolloutId, rollout.threadId]));
     const metas = await readRolloutMetas(context.probe, layout.rollouts);
     const references: ThreadReference[] = [];
-    layout.rollouts.forEach((rollout, i) => {
+    const links: ThreadLink[] = [...layout.spawned];
+    const spawnedInDb = new Set(layout.spawned.map(link => link.child));
+    const addAttached = (threadId: string, parent: string, source: string | null) => {
+        references.push({ from: threadId, to: parent });
+        if (source === SIDE_CHAT_SOURCE) links.push({ parent, child: threadId });
+    };
+    layout.rollouts.forEach(({ threadId }, i) => {
         const meta = metas[i];
         if (!meta) return;
         if (meta.historyBaseRolloutId) {
             const to = ownerOfRollout.get(meta.historyBaseRolloutId) ?? meta.historyBaseRolloutId;
-            references.push({ from: rollout.threadId, to });
+            references.push({ from: threadId, to });
         }
-        if (meta.attachedParentId) references.push({ from: rollout.threadId, to: meta.attachedParentId });
+        if (meta.attachedParentId) addAttached(threadId, meta.attachedParentId, meta.threadSource);
+        if (meta.spawnParentId && !spawnedInDb.has(threadId)) {
+            links.push({ parent: meta.spawnParentId, child: threadId });
+        }
     });
     for (const row of layout.rows.values()) {
-        if (row.attachedParentId) references.push({ from: row.id, to: row.attachedParentId });
+        if (row.attachedParentId) addAttached(row.id, row.attachedParentId, row.threadSource);
     }
-    return references.filter(reference => reference.from !== reference.to);
+    return { references: references.filter(reference => reference.from !== reference.to), links };
+}
+
+/** ids と、そこから links を親から子へ順にたどって届くスレッドを返す。 */
+export function withDescendants(ids: Iterable<string>, links: readonly ThreadLink[]): Set<string> {
+    const childrenOf = new Map<string, string[]>();
+    for (const { parent, child } of links) childrenOf.set(parent, [...(childrenOf.get(parent) ?? []), child]);
+    const reached = new Set(ids);
+    // Set の反復は、途中で加えた要素も順に返す。
+    for (const id of reached) childrenOf.get(id)?.forEach(child => reached.add(child));
+    return reached;
 }
 
 /**
@@ -86,6 +117,26 @@ export function findRefusedThreads(
     return refused;
 }
 
+/**
+ * 選ばれたスレッドから、子孫を含めて削除するものと、集合の外から参照されていて削除しないものを決める。
+ * 削除しないスレッドの子孫は、それ自体が選ばれていなければ削除に含めない。
+ */
+export function planThreadDeletion(
+    requested: ReadonlySet<string>,
+    { references, links }: ThreadRelations
+): { targets: Set<string>; refused: Set<string> } {
+    const refused = new Set<string>();
+    for (;;) {
+        const targets = withDescendants(
+            [...requested].filter(id => !refused.has(id)),
+            links.filter(link => !refused.has(link.child))
+        );
+        const found = findRefusedThreads(targets, references);
+        if (found.size === 0) return { targets, refused };
+        found.forEach(id => refused.add(id));
+    }
+}
+
 /** JSON Lines のファイルから key の値が ids に含まれる行を除く。読めない・書けない場合はログを残して false を返す。 */
 async function removeJsonlLines(fs: HomeFs, rel: string, key: string, ids: ReadonlySet<string>): Promise<boolean> {
     for (let attempt = 0; attempt < WRITE_ATTEMPTS; attempt++) {
@@ -110,15 +161,9 @@ async function removeJsonlLines(fs: HomeFs, rel: string, key: string, ids: Reado
     return false;
 }
 
-/** 親の相対パスを深い順に返す（rel 自身は含まない）。 */
-function ancestorsOf(rel: string): string[] {
-    const parts = rel.split('/');
-    return parts.slice(0, -1).map((_, i) => parts.slice(0, parts.length - 1 - i).join('/'));
-}
-
 /**
- * 公式の削除が触らないスレッド単位のものを消す。history.jsonl の該当行、shell_snapshots/<ID>.*、
- * visualizations/YYYY/MM/DD/<ID>/、thread-writer-locks/<ID>.lock が対象。消せなかったものを result に記録する。
+ * スレッドごとのファイルを消す。history.jsonl の該当行、listFilesOfThreads のもの、visualizations/YYYY/MM/DD/<ID>/ が対象。
+ * 消せなかったものを result に記録する。
  */
 async function removeThreadLeftovers(
     context: CodexCleanupContext,
@@ -132,26 +177,9 @@ async function removeThreadLeftovers(
         ids.forEach(id => result.failedThreads.add(id));
     }
 
-    const targets: { threadId: string; target: RemoveTarget }[] = [];
-    const snapshotOwner = (name: string) => name.slice(0, Math.max(0, name.indexOf('.')));
-    const snapshots = await probe.list(probe.join(layout.codexDir, SHELL_SNAPSHOTS_DIR), name =>
-        ids.has(snapshotOwner(name))
+    const targets: { threadId: string; target: RemoveTarget }[] = (await listFilesOfThreads(probe, ids)).map(
+        ({ threadId, path, type }) => ({ threadId, target: { path, type } })
     );
-    for (const entry of snapshots) {
-        if (entry.type === 'file') {
-            targets.push({ threadId: snapshotOwner(entry.name), target: { path: entry.path, type: 'file' } });
-        }
-    }
-    const lockOwner = (name: string) => name.slice(0, -LOCK_SUFFIX.length);
-    const locks = await probe.list(
-        probe.join(layout.codexDir, THREAD_WRITER_LOCKS_DIR),
-        name => name.endsWith(LOCK_SUFFIX) && ids.has(lockOwner(name))
-    );
-    for (const entry of locks) {
-        if (entry.type === 'file') {
-            targets.push({ threadId: lockOwner(entry.name), target: { path: entry.path, type: 'file' } });
-        }
-    }
     const visualizationsDir = probe.join(layout.codexDir, VISUALIZATIONS_DIR);
     const emptied = new Set<string>();
     for (const entry of await probe.listNested(visualizationsDir, VISUALIZATION_DEPTH)) {
@@ -176,13 +204,14 @@ async function removeThreadLeftovers(
 }
 
 /**
- * スレッド ID の集合を削除する。集合の外のスレッドから参照されているものは消さず、失敗として報告する。
+ * スレッド ID の集合と、その子孫（サブエージェントとサイドチャット）を削除する。集合の外のスレッドから参照されている
+ * ものは消さず、失敗として報告する。子孫を消せなかったときは、選ばれた親も失敗に含める。
  * 次の順に消し、ある段階が失敗したら、それより後の段階へ進まない（残った行とファイルからやり直せるようにするため）。
- * 1. thread_history_1 の行（スレッド ID とロールアウト ID）
+ * 1. thread_history_1 と turn_metadata_1 の行（スレッド ID とロールアウト ID）
  * 2. sessions と archived_sessions のセッションファイル（消せなかったスレッドは以降の対象から外す）
  * 3. session_index.jsonl の該当行
- * 4. logs_2、queue_1、memories_1、memories_v2_1、goals_1 の行、最後に state_5 の行
- * 5. history.jsonl の該当行、shell_snapshots、visualizations、thread-writer-locks
+ * 4. logs_2、queue_1、memories_1、memories_v2_1、goals_1、掲示板、画像の DB の行、最後に state_5 の行
+ * 5. history.jsonl の該当行と、スレッドごとのファイル
  * layout.dbDirs が空の環境では DB の段階を飛ばす。sqlite/codex.db と .codex-global-state.json には触れない。
  */
 export async function deleteCodexThreads(
@@ -190,35 +219,47 @@ export async function deleteCodexThreads(
     layout: ThreadLayout,
     requested: ReadonlySet<string>
 ): Promise<ThreadDeleteResult> {
-    const { probe, fs, env, sqlite } = context;
     const result: ThreadDeleteResult = { failedThreads: new Set(), failedPaths: [], removedFiles: new Set() };
     if (requested.size === 0) return result;
-    const fail = (ids: Iterable<string>) => {
-        for (const id of ids) result.failedThreads.add(id);
+    const relations = await readThreadRelations(context, layout);
+    const { targets, refused } = planThreadDeletion(requested, relations);
+    for (const id of refused) {
+        const files = layout.byThread.get(id)?.map(file => file.path) ?? [];
+        result.failedPaths.push(...(files.length > 0 ? files : [`${layout.codexDir} (${id})`]));
+        result.failedThreads.add(id);
+    }
+    if (targets.size > 0) await deleteThreadSet(context, layout, [...targets], result);
+    const childToParent = relations.links.map(({ parent, child }) => ({ parent: child, child: parent }));
+    result.failedThreads = withDescendants(result.failedThreads, childToParent);
+    return result;
+}
+
+/** スレッド ID の集合を段階の順に削除し、結果を result に記録する。 */
+async function deleteThreadSet(
+    context: CodexCleanupContext,
+    layout: ThreadLayout,
+    targets: readonly string[],
+    result: ThreadDeleteResult
+): Promise<void> {
+    const { probe, fs, env, sqlite } = context;
+    const fail = (failed: Iterable<string>) => {
+        for (const id of failed) result.failedThreads.add(id);
     };
-    const failDatabases = (failures: readonly DbDeleteFailure[], ids: Iterable<string>) => {
+    const failDatabases = (failures: readonly DbDeleteFailure[], failed: Iterable<string>) => {
         for (const { path, error } of failures) {
             console.error(`Failed to delete the Codex thread rows in ${path}:`, error);
             result.failedPaths.push(path);
         }
-        fail(ids);
+        fail(failed);
     };
-
-    const refused = findRefusedThreads(requested, await readThreadReferences(context, layout));
-    for (const id of refused) {
-        const files = layout.byThread.get(id)?.map(file => file.path) ?? [];
-        result.failedPaths.push(...(files.length > 0 ? files : [`${layout.codexDir} (${id})`]));
-    }
-    fail(refused);
-    const targets = [...requested].filter(id => !refused.has(id));
-    if (targets.length === 0) return result;
 
     const rolloutFiles = targets.flatMap(id => layout.byThread.get(id) ?? []);
     const historyIds = new Set([...targets, ...rolloutFiles.map(file => file.rolloutId)]);
-    const historyFailures = await deleteThreadRows(sqlite, layout.dbDirs, THREAD_HISTORY_DELETES, [...historyIds]);
+    const historyTargets = deleteTargetsIn(sqlite, layout.dbDirs, THREAD_HISTORY_DELETES);
+    const historyFailures = await deleteThreadRows(sqlite, historyTargets, [...historyIds]);
     if (historyFailures.length > 0) {
         failDatabases(historyFailures, targets);
-        return result;
+        return;
     }
 
     const left = await probe.removeReporting(rolloutFiles.map(file => ({ path: file.path, type: 'file' as const })));
@@ -233,26 +274,27 @@ export async function deleteCodexThreads(
             result.removedFiles.add(file.path);
         }
     });
-    if (remaining.size === 0) return result;
+    if (remaining.size === 0) return;
 
     if (!(await removeJsonlLines(fs, SESSION_INDEX_REL, 'id', remaining))) {
         result.failedPaths.push(probe.join(layout.codexDir, 'session_index.jsonl'));
         fail(remaining);
-        return result;
+        return;
     }
 
-    const ids = [...remaining];
-    const dataFailures = await deleteThreadRows(sqlite, layout.dbDirs, THREAD_DATA_DELETES, ids);
-    if (dataFailures.length > 0) {
-        failDatabases(dataFailures, ids);
-        return result;
-    }
-    const stateFailures = await deleteThreadRows(sqlite, layout.dbDirs, THREAD_STATE_DELETES, ids);
-    if (stateFailures.length > 0) {
-        failDatabases(stateFailures, ids);
-        return result;
+    const dataTargets = [
+        ...deleteTargetsIn(sqlite, layout.dbDirs, THREAD_DATA_DELETES),
+        ...layout.messageBoards.map(path => ({ path, tables: MESSAGE_BOARD_TABLES })),
+        ...deleteTargetsIn(sqlite, layout.imageDbDirs, ROLLOUT_IMAGES_DELETES),
+    ];
+    const stateTargets = deleteTargetsIn(sqlite, layout.dbDirs, THREAD_STATE_DELETES);
+    for (const stage of [dataTargets, stateTargets]) {
+        const failures = await deleteThreadRows(sqlite, stage, [...remaining]);
+        if (failures.length > 0) {
+            failDatabases(failures, remaining);
+            return;
+        }
     }
 
     await removeThreadLeftovers(context, layout, remaining, result);
-    return result;
 }

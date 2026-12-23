@@ -8,7 +8,7 @@ import {
     shellQuote,
     splitHeader,
 } from '../wsl/wslFileScripts';
-import type { SqlRow, SqlStatement, SqlValue } from './sqliteStore';
+import { DATABASE_BUSY_MESSAGE, type SqlRow, type SqlStatement, type SqlValue } from './sqliteStore';
 
 // distro の sqlite3 コマンドの名前。
 const SQLITE_COMMAND = 'sqlite3';
@@ -370,6 +370,46 @@ if [ "$adk_rc" = 0 ] && [ "$(tail -n 1 "$adk_work/out")" = ${TX_COMMITTED} ]; th
     printf '${TX_OK}\n'
 else
     printf '${TX_FAIL} %s %s\n' "$adk_rc" "$(adk_b64 "$(cat "$adk_work/err")")"
+fi`);
+}
+
+/** 詰め直しの sqlite3 の入力。-wal の書き戻しの結果（先頭の列が 0 なら成功）を 2 行出力する。 */
+function compactSql(busyTimeoutMs: number): string {
+    return [
+        '.bail on',
+        '.mode list',
+        `.timeout ${Math.floor(busyTimeoutMs)}`,
+        'PRAGMA wal_checkpoint(TRUNCATE);',
+        'VACUUM;',
+        'PRAGMA wal_checkpoint(TRUNCATE);',
+        `.print ${TX_COMMITTED}`,
+        '',
+    ].join('\n');
+}
+
+/**
+ * データベースを詰め直すスクリプト。出力の形はトランザクションのスクリプトと同じ。
+ * -wal の書き戻しがほかの接続に妨げられた場合も失敗にする。
+ */
+export function buildCompactScript(binary: string, path: string, busyTimeoutMs: number): string {
+    const sql = Buffer.from(compactSql(busyTimeoutMs), 'utf8');
+    return mainScript(String.raw`p=${shellQuote(path)}
+adk_bin=${shellQuote(binary)}
+if [ -L "$p" ] || [ ! -f "$p" ]; then
+    printf '${TX_FAIL} 0 %s\n' "$(adk_b64 'Not a regular file')"
+    return 0
+fi
+${WORK_DIR_SETUP}
+base64 -d <<'${BASE64_DELIMITER}' | "$adk_bin" ${CLI_ARGS} "$p" > "$adk_work/out" 2> "$adk_work/err"
+${base64Body(sql)}
+${BASE64_DELIMITER}
+adk_rc=${WRITE_PIPE_RC}
+if [ "$adk_rc" != 0 ] || [ "$(tail -n 1 "$adk_work/out")" != ${TX_COMMITTED} ]; then
+    printf '${TX_FAIL} %s %s\n' "$adk_rc" "$(adk_b64 "$(cat "$adk_work/err")")"
+elif [ "$(grep -c '^0|' "$adk_work/out")" != 2 ]; then
+    printf '${TX_FAIL} 0 %s\n' "$(adk_b64 ${shellQuote(DATABASE_BUSY_MESSAGE)})"
+else
+    printf '${TX_OK}\n'
 fi`);
 }
 

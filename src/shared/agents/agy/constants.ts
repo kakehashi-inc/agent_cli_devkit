@@ -1,3 +1,4 @@
+import { databaseCompactionCandidate } from '../databaseCompaction';
 import type { CleanupCandidateSpec, PluginCapabilities, SettingsFieldSpec } from '../types';
 
 // Antigravity CLI 固有領域。別製品の Agy / Antigravity IDE の領域とは混在させない。
@@ -81,9 +82,6 @@ export const AGY_PLUGIN_CAPABILITIES: PluginCapabilities = {
     packageSource: false,
 };
 
-// 自動更新が保持するロック（更新処理中は保持される）。
-export const AGY_UPDATE_LOCK_REL = `${AGY_CLI_DIR}/updater/update.lock`;
-
 // 子要素をハンドラーかリゾルバで特定する候補と、削除後に付随データを片付ける候補のキー。
 export const AGY_PROJECTS_CLEANUP_KEY = 'projects';
 export const AGY_TRUSTED_WORKSPACES_CLEANUP_KEY = 'trusted-workspaces';
@@ -92,50 +90,108 @@ export const AGY_ANNOTATIONS_CLEANUP_KEY = 'annotations';
 export const AGY_CHAPTER_TITLES_CLEANUP_KEY = 'chapter-titles';
 export const AGY_VOICE_CHATS_CLEANUP_KEY = 'voice-chats';
 export const AGY_BROWSER_RECORDINGS_CLEANUP_KEY = 'browser-recordings';
+export const AGY_PRECOMPACT_CLEANUP_KEY = 'conversations-precompact';
+export const AGY_PRESENCE_CLEANUP_KEY = 'presence';
+export const AGY_SUMMARIES_CLEANUP_KEY = 'conversation-summaries';
+export const AGY_TEMP_FILES_CLEANUP_KEY = 'temp-files';
+// 自動更新で退避された旧実行ファイル。対象は Windows の %LOCALAPPDATA%\agy\bin\agy.exe.<退避時刻 ns>.old と、
+// Linux・WSL・macOS の ~/.local/bin/agy.<退避時刻 ns>.old のうち、同じ場所に現行の agy があり、中身が実行ファイルで、
+// 退避から 15 分以上経過し、自動更新のロックが保持されておらず、実行中でないもの。
+export const AGY_OLD_BINARIES_KEY = 'old-binaries';
 
-// 再生成されるデータと会話データ、ワークスペースのパス単位の記録だけを並べる。keybindings.json・skills・bin・
-// builtin・plugin_data・knowledge・implicit・認証トークン・実行中セッションのロック（presence）は対象にしない。
-// settings.json は trusted-workspaces の要素だけを消す。
+// 会話のデータ、ワークスペースのパス単位の記録、作り直されるデータ、ログ、一時物、旧実行ファイルを並べる。
+// location は ~/.gemini/antigravity-cli からの相対パスで、それ以外の場所はホームからのパス（~/...）か
+// OS の一時フォルダ（{temp}...）で書く。
+// 次は対象にしない: 設定（settings.json の trustedWorkspaces 以外、keybindings.json）、認証トークン、mcp、skills、
+// プラグインのデータ（plugin_data）、エージェントが蓄えた知識（knowledge・computer_knowledge）、
+// CLI に付属する部品（bin・builtin）、導入の識別子と画面の状態の記録（直下の小さなファイル）、現行の実行ファイル。
 // cli.log は log 配下の最新ログを指すシンボリックリンクのため、ログの実体は log で扱う。
-// update-lock は自動更新が保持していないときだけ扱う。old-binaries は ~/.gemini の外にある
-// 退避済みの旧実行ファイルの特別候補（AGY_OLD_BINARIES_KEY）。
 export const CLEANUP_CANDIDATES: CleanupCandidateSpec[] = [
     // ワークスペースのパスごとの行。そのパスの会話、入力履歴の行、直近の会話の記録、定義の該当フォルダを消す。
-    { key: AGY_PROJECTS_CLEANUP_KEY, defaultChecked: false, expandable: true, childKind: 'dir' },
+    {
+        key: AGY_PROJECTS_CLEANUP_KEY,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        location: 'conversations, history.jsonl, cache/last_conversations.json, ~/.gemini/config/projects',
+    },
     // settings.json の trustedWorkspaces の要素ごとの行。
     {
         key: AGY_TRUSTED_WORKSPACES_CLEANUP_KEY,
         defaultChecked: false,
         expandable: true,
         childKind: 'file',
-        editsFileOnly: true,
+        location: 'settings.json',
     },
-    { key: 'cache', defaultChecked: false },
-    { key: 'log', defaultChecked: false },
-    { key: 'crashes', defaultChecked: false },
     // 会話は 1 会話ごとの SQLite ファイル（.db と -wal / -shm）として保存される。
     { key: AGY_CONVERSATIONS_CLEANUP_KEY, defaultChecked: false, expandable: true, childKind: 'file' },
     // 会話のファイルが無くなった付随データの行。
+    {
+        key: AGY_PRECOMPACT_CLEANUP_KEY,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: 'conversations_precompact',
+    },
     { key: AGY_ANNOTATIONS_CLEANUP_KEY, defaultChecked: false, expandable: true, childKind: 'file' },
-    { key: AGY_CHAPTER_TITLES_CLEANUP_KEY, defaultChecked: false, expandable: true, childKind: 'file' },
-    { key: AGY_VOICE_CHATS_CLEANUP_KEY, defaultChecked: false, expandable: true, childKind: 'file' },
-    { key: AGY_BROWSER_RECORDINGS_CLEANUP_KEY, defaultChecked: false, expandable: true, childKind: 'dir' },
+    {
+        key: AGY_CHAPTER_TITLES_CLEANUP_KEY,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: 'chapter_titles',
+    },
+    {
+        key: AGY_VOICE_CHATS_CLEANUP_KEY,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: 'voice_chats',
+    },
+    {
+        key: AGY_BROWSER_RECORDINGS_CLEANUP_KEY,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'dir',
+        location: 'browser_recordings',
+    },
+    { key: AGY_PRESENCE_CLEANUP_KEY, defaultChecked: false, expandable: true, childKind: 'file' },
     { key: 'brain', defaultChecked: false, expandable: true, childKind: 'dir' },
     { key: 'scratch', defaultChecked: false, expandable: true, childKind: 'dir' },
     { key: 'worktrees', defaultChecked: false, expandable: true, childKind: 'dir' },
-    { key: 'conversation-summaries', path: 'conversation_summaries.db', kind: 'file', defaultChecked: false },
-    { key: 'conversation-summaries-wal', path: 'conversation_summaries.db-wal', kind: 'file', defaultChecked: false },
-    { key: 'conversation-summaries-shm', path: 'conversation_summaries.db-shm', kind: 'file', defaultChecked: false },
+    // 会話として保存されない操作の記録（1 件ごとの .pb）。
+    { key: 'implicit', defaultChecked: false, expandable: true, childKind: 'file' },
+    // サイドカーごとのフォルダー（data・logs・events）。
+    { key: 'sidecar-data', path: 'sidecar_data', defaultChecked: false, expandable: true, childKind: 'dir' },
+    // 会話要約のデータベースの本体と -wal・-shm。
+    {
+        key: AGY_SUMMARIES_CLEANUP_KEY,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: 'conversation_summaries.db*',
+    },
+    databaseCompactionCandidate('conversation_summaries.db'),
     { key: 'history', path: 'history.jsonl', kind: 'file', defaultChecked: false },
-    { key: 'update-lock', path: 'updater/update.lock', kind: 'file', lockFile: true, defaultChecked: false },
-    { key: 'old-binaries', defaultChecked: false, expandable: true, childKind: 'file' },
+    { key: 'cache', defaultChecked: false },
+    { key: 'log', defaultChecked: false },
+    { key: 'crashes', defaultChecked: false },
+    { key: 'update-lock', path: 'updater/update.lock', kind: 'file', defaultChecked: false },
+    {
+        key: AGY_OLD_BINARIES_KEY,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: '~/AppData/Local/agy/bin/agy.exe.*.old, ~/.local/bin/agy.*.old',
+    },
+    {
+        key: AGY_TEMP_FILES_CLEANUP_KEY,
+        defaultChecked: false,
+        expandable: true,
+        childKind: 'file',
+        location: '{temp}antigravity*, {temp}agy*, {temp}jetski*, {temp}exebox-*, {temp}proxy_cert_*.pem',
+    },
 ];
-
-// 自動更新で退避された旧実行ファイルの特別候補のキー（子要素はリゾルバで特定する）。
-// 対象は Windows の %LOCALAPPDATA%\agy\bin\agy.exe.<退避時刻 ns>.old と、Linux・WSL の
-// ~/.local/bin/agy.<退避時刻 ns>.old のうち、同じ場所に現行の agy があり、中身が実行ファイルで、
-// 退避から 15 分以上経過し、自動更新のロックが保持されておらず、実行中でないもの。
-export const AGY_OLD_BINARIES_KEY = 'old-binaries';
 
 // settings.json のスカラーだけをテーブル編集し、配列・オブジェクトは直接編集へ送る。
 // キーバインドは Claude 相当機能ではないため、この registry には含めない。

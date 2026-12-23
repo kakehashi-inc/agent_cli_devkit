@@ -67,7 +67,7 @@ export const ClaudeSettingsManager: React.FC = () => {
                     <Typography variant='h4' component='h1' sx={{ mb: 1 }}>
                         {t('claude.settings.title')}
                     </Typography>
-                    <Typography variant='body2' color='text.secondary'>
+                    <Typography variant='body2' color='textSecondary'>
                         {t('claude.settings.description')}
                     </Typography>
                 </Box>

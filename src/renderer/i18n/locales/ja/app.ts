@@ -51,9 +51,8 @@ export default {
         revealInFileManager: 'ファイルマネージャーで表示',
         revealInFileManagerError: 'ファイルマネージャーでの表示に失敗しました',
         revealUnavailable: 'Windows からこのパスが見えないため開けません。',
-        cleanupChildInUse: '使用中のため対象外',
         wslMissingCommands: 'WSL の {{distro}} に必要なコマンドがありません: {{commands}}',
-        cleanupConfirmWhole: '次の項目は、使用中のものを除いて中身をすべて削除します: {{names}}',
+        cleanupConfirmWhole: '次の項目は、中身をすべて削除します: {{names}}',
         cleanupChildMayBeInUse: '使用中の可能性あり',
         cleanupApprovalTitle: '使用中の可能性がある項目',
         cleanupApprovalReason: {
